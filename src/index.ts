@@ -1,23 +1,59 @@
 import { Hono } from 'hono';
-import { serve } from '@hono/node-server';
-import { serveStatic } from '@hono/node-server/serve-static';
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { createLocalD1Database, type D1Database } from './d1-local';
+import type { D1Database } from './d1-types';
 
-const localDb = createLocalD1Database();
-
-// Ephemeral in-memory fallback secret if SESSION_SECRET env var is not configured
-const SESSION_SECRET = process.env.SESSION_SECRET?.trim() || randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+let cachedDbSessionSecret: string | null = null;
 
 // Simple in-memory rate limiting for PIN verification
 const LOGIN_WINDOW_MS = 5 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 10;
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
-type Bindings = {
+export type Bindings = {
   DB: D1Database;
+  ADMIN_PIN?: string;
+  SESSION_SECRET?: string;
 };
+
+function getAdminPin(env?: Bindings): string {
+  const fromBinding = env?.ADMIN_PIN?.trim();
+  if (fromBinding) return fromBinding;
+  if (typeof process !== 'undefined' && process.env?.ADMIN_PIN?.trim()) {
+    return process.env.ADMIN_PIN.trim();
+  }
+  return '';
+}
+
+async function getSessionSecret(db: D1Database, env?: Bindings): Promise<string> {
+  const fromBinding = env?.SESSION_SECRET?.trim();
+  if (fromBinding) return fromBinding;
+  if (typeof process !== 'undefined' && process.env?.SESSION_SECRET?.trim()) {
+    return process.env.SESSION_SECRET.trim();
+  }
+  if (cachedDbSessionSecret) return cachedDbSessionSecret;
+
+  const existing = await db
+    .prepare('SELECT "value" FROM settings WHERE "key" = ?')
+    .bind('session_secret')
+    .first<{ value: string }>();
+  if (existing?.value) {
+    cachedDbSessionSecret = existing.value;
+    return cachedDbSessionSecret;
+  }
+
+  const generated = randomBytes(32).toString('hex');
+  await db
+    .prepare('INSERT OR IGNORE INTO settings ("key", "value") VALUES (?, ?)')
+    .bind('session_secret', generated)
+    .run();
+  const saved = await db
+    .prepare('SELECT "value" FROM settings WHERE "key" = ?')
+    .bind('session_secret')
+    .first<{ value: string }>();
+  cachedDbSessionSecret = saved?.value || generated;
+  return cachedDbSessionSecret;
+}
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -137,7 +173,7 @@ function safeEqualStrings(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
-function signSessionToken(): string {
+function signSessionToken(secret: string): string {
   const payload = Buffer.from(
     JSON.stringify({
       sub: 'owner',
@@ -146,18 +182,18 @@ function signSessionToken(): string {
       nonce: randomBytes(8).toString('hex'),
     })
   ).toString('base64url');
-  const sig = createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  const sig = createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-function verifySessionToken(token: string): boolean {
+function verifySessionToken(token: string, secret: string): boolean {
   if (!token || typeof token !== 'string') return false;
   const parts = token.split('.');
   if (parts.length !== 2) return false;
   const [payload, sig] = parts;
   if (!payload || !sig) return false;
 
-  const expectedSig = createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  const expectedSig = createHmac('sha256', secret).update(payload).digest('base64url');
   if (!safeEqualStrings(sig, expectedSig)) return false;
 
   try {
@@ -567,16 +603,17 @@ const PUBLIC_API_PATHS = new Set([
 ]);
 
 app.use('/api/*', async (c, next) => {
-  const db = c.env?.DB ?? localDb;
-  if (c.env && !c.env.DB) {
-    c.env.DB = db;
+  const db = c.env?.DB;
+  if (!db) {
+    return c.json({ error: 'Database binding DB is not configured.' }, 500);
   }
   await ensureDbInitialized(db);
 
   if (!PUBLIC_API_PATHS.has(c.req.path)) {
     const authHeader = c.req.header('authorization') || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    if (!verifySessionToken(token)) {
+    const sessionSecret = await getSessionSecret(db, c.env);
+    if (!verifySessionToken(token, sessionSecret)) {
       return c.json({ error: 'Unauthorized. Please unlock with your PIN.' }, 401);
     }
   }
@@ -595,7 +632,7 @@ app.get('/api/public-profile', async (c) => {
 
 app.get('/api/auth/status', async (c) => {
   const db = c.env.DB;
-  const envPin = process.env.ADMIN_PIN?.trim();
+  const envPin = getAdminPin(c.env);
   if (envPin) {
     return c.json({ needsSetup: false, envManaged: true });
   }
@@ -605,7 +642,7 @@ app.get('/api/auth/status', async (c) => {
 
 app.post('/api/auth/setup', async (c) => {
   const db = c.env.DB;
-  const envPin = process.env.ADMIN_PIN?.trim();
+  const envPin = getAdminPin(c.env);
   if (envPin) {
     return c.json({ error: 'PIN is managed by server environment configuration.' }, 403);
   }
@@ -626,7 +663,8 @@ app.post('/api/auth/setup', async (c) => {
     .bind('passcode_hash', hashPin(pin))
     .run();
 
-  return c.json({ success: true, token: signSessionToken() }, 201);
+  const sessionSecret = await getSessionSecret(db, c.env);
+  return c.json({ success: true, token: signSessionToken(sessionSecret) }, 201);
 });
 
 app.post('/api/auth/login', async (c) => {
@@ -645,7 +683,7 @@ app.post('/api/auth/login', async (c) => {
     return c.json({ success: false, message: 'PIN is required.' }, 400);
   }
 
-  const envPin = process.env.ADMIN_PIN?.trim();
+  const envPin = getAdminPin(c.env);
   let isValid = false;
 
   if (envPin) {
@@ -660,7 +698,8 @@ app.post('/api/auth/login', async (c) => {
 
   if (isValid) {
     clearFailedAttempts(clientKey);
-    return c.json({ success: true, token: signSessionToken() });
+    const sessionSecret = await getSessionSecret(c.env.DB, c.env);
+    return c.json({ success: true, token: signSessionToken(sessionSecret) });
   }
 
   recordFailedAttempt(clientKey);
@@ -2003,7 +2042,7 @@ app.get('/api/settings', async (c) => {
   const parlourName = await getSetting(db, 'parlour_name', 'Vrunda Beauty Parlour');
   const parlourPhone = await getSetting(db, 'parlour_phone', '+91 9876543210');
   const currency = await getSetting(db, 'currency', '₹');
-  const envManagedPin = Boolean(process.env.ADMIN_PIN?.trim());
+  const envManagedPin = Boolean(getAdminPin(c.env));
   return c.json({ parlourName, parlourPhone, currency, envManagedPin });
 });
 
@@ -2029,7 +2068,7 @@ app.post('/api/settings', async (c) => {
         .run();
     }
     if (passcode && passcode.trim()) {
-      if (process.env.ADMIN_PIN?.trim()) {
+      if (getAdminPin(c.env)) {
         return c.json({ error: 'PIN is managed via server environment variable (ADMIN_PIN).' }, 400);
       }
       if (!isValidPin(passcode)) {
@@ -2911,21 +2950,5 @@ app.post('/api/restore', async (c) => {
     return c.json({ error: 'Failed to restore backup file.' }, 500);
   }
 });
-
-// Serve static frontend files from ./public
-app.use('/*', serveStatic({ root: './public' }));
-app.get('*', serveStatic({ path: './public/index.html' }));
-
-const port = Number(process.env.PORT) || 3000;
-serve(
-  {
-    fetch: (request) => app.fetch(request, { DB: localDb }),
-    port,
-    hostname: '0.0.0.0',
-  },
-  (info) => {
-    console.log(`Server listening on http://0.0.0.0:${info.port}`);
-  }
-);
 
 export default app;

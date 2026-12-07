@@ -5,10 +5,11 @@
   "main": "src/index.ts",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch src/server.ts",
     "build": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "start": "tsx src/index.ts"
+    "start": "tsx src/server.ts",
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -17,6 +18,8 @@
     "tsx": "^4.23.15"
   },
   "devDependencies": {
-    "typescript": "^5.7.3"
+    "@cloudflare/workers-types": "^5.20261201.1",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.170.0"
   }
 }
