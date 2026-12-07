@@ -665,6 +665,103 @@ async function releaseWardrobeCholisForBride(
   }
 }
 
+type CholiReservation = {
+  appointment_id: number;
+  choli_id: number;
+  choli_name: string;
+  customer_name: string;
+  customer_phone: string;
+  start_date: string;
+  end_date: string;
+  return_date: string;
+  appointment_status: string;
+};
+
+function dateRangesOverlap(startA: string, endA: string, startB: string, endB: string): boolean {
+  if (!startA || !endA || !startB || !endB) return false;
+  return startA <= endB && endA >= startB;
+}
+
+async function getCholiReservationsMap(
+  db: D1Database,
+  choliIds?: number[],
+  options?: { upcomingOnly?: boolean; excludeAppointmentId?: number | null }
+): Promise<Record<number, CholiReservation[]>> {
+  const map: Record<number, CholiReservation[]> = {};
+  try {
+    let where = "WHERE ac.choli_id IS NOT NULL AND a.status != 'cancelled'";
+    const params: any[] = [];
+
+    if (choliIds && choliIds.length > 0) {
+      const validIds = choliIds.filter((n) => Number.isInteger(n) && n > 0);
+      if (validIds.length === 0) return map;
+      where += ` AND ac.choli_id IN (${validIds.map(() => '?').join(',')})`;
+      params.push(...validIds);
+    }
+
+    if (options?.excludeAppointmentId && Number.isInteger(options.excludeAppointmentId)) {
+      where += ' AND a.id != ?';
+      params.push(options.excludeAppointmentId);
+    }
+
+    const { results } = await db
+      .prepare(`
+        SELECT
+          ac.appointment_id,
+          ac.choli_id,
+          ac.choli_name,
+          ac.return_date,
+          a.customer_name,
+          a.customer_phone,
+          a.appointment_date,
+          a.status as appointment_status,
+          (SELECT MIN(s.session_date) FROM appointment_sessions s WHERE s.appointment_id = a.id) as min_session_date,
+          (SELECT MAX(s.session_date) FROM appointment_sessions s WHERE s.appointment_id = a.id) as max_session_date
+        FROM appointment_cholis ac
+        JOIN appointments a ON ac.appointment_id = a.id
+        ${where}
+        ORDER BY a.appointment_date ASC, ac.id ASC
+      `)
+      .bind(...params)
+      .all();
+
+    const today = getIstToday();
+    for (const r of (results || []) as any[]) {
+      const choliId = Number(r.choli_id);
+      if (!Number.isInteger(choliId) || choliId <= 0) continue;
+
+      const candidateStarts = [r.min_session_date, r.appointment_date].filter((d) => isValidDateStr(d)).sort();
+      const startDate = candidateStarts[0] || today;
+      const candidateMax = [r.max_session_date, r.appointment_date].filter((d) => isValidDateStr(d)).sort();
+      const maxSessionDate = candidateMax[candidateMax.length - 1] || startDate;
+      let endDate = isValidDateStr(r.return_date) ? r.return_date : addDaysToDateStr(maxSessionDate, 1);
+      if (endDate < startDate) endDate = startDate;
+
+      if (options?.upcomingOnly && endDate < today) continue;
+
+      if (!map[choliId]) map[choliId] = [];
+      map[choliId].push({
+        appointment_id: Number(r.appointment_id),
+        choli_id: choliId,
+        choli_name: String(r.choli_name || ''),
+        customer_name: String(r.customer_name || ''),
+        customer_phone: String(r.customer_phone || ''),
+        start_date: startDate,
+        end_date: endDate,
+        return_date: isValidDateStr(r.return_date) ? r.return_date : endDate,
+        appointment_status: String(r.appointment_status || 'confirmed'),
+      });
+    }
+
+    for (const key of Object.keys(map)) {
+      map[Number(key)].sort((a, b) => a.start_date.localeCompare(b.start_date) || a.end_date.localeCompare(b.end_date));
+    }
+  } catch (err) {
+    console.error('Failed to build choli reservations map:', err);
+  }
+  return map;
+}
+
 async function saveAppointmentCholis(
   db: D1Database,
   appointmentId: number,
@@ -673,10 +770,13 @@ async function saveAppointmentCholis(
   customerPhone: string,
   autoRent: boolean,
   apptStatus: string,
+  startDate: string,
   defaultReturnDate: string
 ) {
   const seen = new Set<string>();
   const shouldMarkRented = autoRent && apptStatus !== 'cancelled' && apptStatus !== 'completed';
+  const today = getIstToday();
+  const effectiveStart = isValidDateStr(startDate) ? startDate : today;
 
   for (const item of cholis) {
     if (!item) continue;
@@ -705,7 +805,10 @@ async function saveAppointmentCholis(
       .bind(appointmentId, choliId, name, rentPrice, depositAmount, returnDate)
       .run();
 
-    if (shouldMarkRented && choliId) {
+    // Only immediately flip live status to 'rented' if the booking window is active today.
+    // Future wedding bookings stay Available today while showing under Upcoming Bookings!
+    const isActiveToday = effectiveStart <= today && (!returnDate || returnDate >= today);
+    if (shouldMarkRented && choliId && isActiveToday) {
       await db
         .prepare("UPDATE cholis SET status = 'rented', rented_to = ?, rented_phone = ?, return_date = ? WHERE id = ?")
         .bind(customerName, customerPhone, returnDate, choliId)
@@ -1380,6 +1483,7 @@ app.post('/api/appointments', async (c) => {
       .map((s) => s.session_date)
       .filter((d) => isValidDateStr(d))
       .sort();
+    const firstDate = validSessionDates.length > 0 ? validSessionDates[0] : data.appointment_date;
     const lastDate = validSessionDates.length > 0 ? validSessionDates[validSessionDates.length - 1] : data.appointment_date;
     const defaultReturnDate = addDaysToDateStr(lastDate, 1);
     await saveAppointmentCholis(
@@ -1390,6 +1494,7 @@ app.post('/api/appointments', async (c) => {
       customerPhone,
       data.auto_rent_cholis !== false,
       status,
+      firstDate,
       defaultReturnDate
     );
   }
@@ -1569,6 +1674,7 @@ app.put('/api/appointments/:id', async (c) => {
           .map((s) => s.session_date)
           .filter((d) => isValidDateStr(d))
           .sort();
+        const firstDate = validSessionDates.length > 0 ? validSessionDates[0] : data.appointment_date;
         const lastDate = validSessionDates.length > 0 ? validSessionDates[validSessionDates.length - 1] : data.appointment_date;
         const defaultReturnDate = addDaysToDateStr(lastDate, 1);
         await saveAppointmentCholis(
@@ -1579,6 +1685,7 @@ app.put('/api/appointments/:id', async (c) => {
           customerPhone,
           data.auto_rent_cholis !== false,
           existing.status,
+          firstDate,
           defaultReturnDate
         );
       }
@@ -1631,6 +1738,71 @@ app.get('/api/appointments/:id/payments', async (c) => {
     return c.json({ appointment: appt, payments: payments || [], total, paid, balanceDue });
   } catch {
     return c.json({ error: 'Failed to load payment history' }, 500);
+  }
+});
+
+app.get('/api/appointments/:id/bill', async (c) => {
+  try {
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'Invalid ID' }, 400);
+    const db = c.env.DB;
+
+    const appt = await db
+      .prepare(`
+        SELECT
+          a.id,
+          a.customer_name,
+          a.customer_phone,
+          a.appointment_date,
+          a.appointment_time,
+          a.total_amount,
+          COALESCE(a.paid_amount, 0) as paid_amount,
+          MAX(0, a.total_amount - COALESCE(a.paid_amount, 0)) as due_amount,
+          a.status,
+          a.payment_status,
+          a.notes,
+          COALESCE(a.is_bridal, 0) as is_bridal,
+          a.staff_id,
+          COALESCE(a.staff_name, '') as staff_name,
+          COALESCE(GROUP_CONCAT(s.service_name, ', '), '') as services_list
+        FROM appointments a
+        LEFT JOIN appointment_services s ON a.id = s.appointment_id
+        WHERE a.id = ?
+        GROUP BY a.id
+      `)
+      .bind(id)
+      .first<any>();
+
+    if (!appt) return c.json({ error: 'Appointment not found' }, 404);
+
+    const [hydrated] = await hydrateAppointments(db, [appt]);
+    const { results: payments } = await db
+      .prepare('SELECT * FROM payments WHERE appointment_id = ? ORDER BY payment_date ASC, id ASC')
+      .bind(id)
+      .all();
+
+    const parlourName = await getSetting(db, 'parlour_name', 'Vrunda Beauty Parlour');
+    const parlourPhone = await getSetting(db, 'parlour_phone', '+91 9876543210');
+
+    const total = Number(hydrated.total_amount) || 0;
+    const paid = Number(hydrated.paid_amount) || 0;
+    const balanceDue = Math.max(0, total - paid);
+    const billNo = `VBP-${String(id).padStart(4, '0')}`;
+
+    return c.json({
+      billNo,
+      generatedAt: getIstTimestamp(),
+      parlourName,
+      parlourPhone,
+      appointment: hydrated,
+      payments: payments || [],
+      total,
+      paid,
+      balanceDue,
+    });
+  } catch (err) {
+    console.error('Failed to load bill:', err);
+    return c.json({ error: 'Failed to load bill details' }, 500);
   }
 });
 
@@ -2062,6 +2234,7 @@ app.get('/api/cholis', async (c) => {
     const maxLimit = compact ? 200 : 48;
     const limit = Math.min(maxLimit, Math.max(1, Number(c.req.query('limit')) || (compact ? 200 : 12)));
     const offset = (page - 1) * limit;
+    const today = getIstToday();
 
     let where = 'WHERE 1=1';
     const params: any[] = [];
@@ -2069,7 +2242,17 @@ app.get('/api/cholis', async (c) => {
       where += ' AND category = ?';
       params.push(category);
     }
-    if (status && status !== 'all' && VALID_CHOLI_STATUSES.has(status)) {
+    if (status === 'reserved') {
+      where += ` AND id IN (
+        SELECT DISTINCT ac.choli_id
+        FROM appointment_cholis ac
+        JOIN appointments a ON ac.appointment_id = a.id
+        WHERE ac.choli_id IS NOT NULL
+          AND a.status != 'cancelled'
+          AND COALESCE(NULLIF(ac.return_date, ''), a.appointment_date) >= ?
+      )`;
+      params.push(today);
+    } else if (status && status !== 'all' && VALID_CHOLI_STATUSES.has(status)) {
       where += ' AND status = ?';
       params.push(status);
     }
@@ -2090,8 +2273,17 @@ app.get('/api/cholis', async (c) => {
       .bind(...params, limit, offset)
       .all();
 
+    const items = ((results || []) as any[]).map((r) => ({ ...r, upcoming_bookings: [] as CholiReservation[] }));
+    if (items.length > 0) {
+      const choliIds = items.map((r) => Number(r.id)).filter((n) => Number.isInteger(n) && n > 0);
+      const resMap = await getCholiReservationsMap(db, choliIds, { upcomingOnly: true });
+      for (const item of items) {
+        item.upcoming_bookings = resMap[Number(item.id)] || [];
+      }
+    }
+
     return c.json({
-      items: results || [],
+      items,
       total,
       page,
       limit,
@@ -2099,6 +2291,116 @@ app.get('/api/cholis', async (c) => {
     });
   } catch {
     return c.json({ error: 'Failed to load cholis' }, 500);
+  }
+});
+
+app.post('/api/cholis/check-conflicts', async (c) => {
+  try {
+    const db = c.env.DB;
+    const body = await c.req.json<{
+      items?: { choli_id: number; start_date: string; end_date: string }[];
+      choli_id?: number;
+      start_date?: string;
+      end_date?: string;
+      exclude_appointment_id?: number | null;
+    }>();
+
+    const checkList: { choli_id: number; start_date: string; end_date: string }[] = Array.isArray(body.items)
+      ? body.items
+      : body.choli_id
+      ? [{ choli_id: Number(body.choli_id), start_date: String(body.start_date || ''), end_date: String(body.end_date || '') }]
+      : [];
+
+    const validChecks = checkList
+      .map((it) => ({
+        choli_id: Number(it.choli_id),
+        start_date: String(it.start_date || ''),
+        end_date: String(it.end_date || it.start_date || ''),
+      }))
+      .filter((it) => Number.isInteger(it.choli_id) && it.choli_id > 0 && isValidDateStr(it.start_date) && isValidDateStr(it.end_date));
+
+    if (validChecks.length === 0) {
+      return c.json({ conflicts: [] });
+    }
+
+    const excludeId = body.exclude_appointment_id ? Number(body.exclude_appointment_id) : null;
+    const ids = Array.from(new Set(validChecks.map((it) => it.choli_id)));
+    const resMap = await getCholiReservationsMap(db, ids, { upcomingOnly: false, excludeAppointmentId: excludeId });
+
+    const placeholders = ids.map(() => '?').join(',');
+    const { results: choliRows } = await db
+      .prepare(`SELECT id, name, status, rented_to, rented_phone, return_date FROM cholis WHERE id IN (${placeholders})`)
+      .bind(...ids)
+      .all();
+    const choliById = new Map<number, any>();
+    for (const row of (choliRows || []) as any[]) {
+      choliById.set(Number(row.id), row);
+    }
+
+    const today = getIstToday();
+    const conflicts: {
+      choli_id: number;
+      choli_name: string;
+      customer_name: string;
+      customer_phone: string;
+      start_date: string;
+      end_date: string;
+      source: 'bridal' | 'rental';
+      appointment_id: number | null;
+    }[] = [];
+
+    for (const reqItem of validChecks) {
+      const start = reqItem.start_date;
+      const end = reqItem.end_date < start ? start : reqItem.end_date;
+      const choliRow = choliById.get(reqItem.choli_id);
+      const choliName = choliRow?.name || `Choli #${reqItem.choli_id}`;
+      const reservations = resMap[reqItem.choli_id] || [];
+
+      for (const r of reservations) {
+        if (dateRangesOverlap(start, end, r.start_date, r.end_date)) {
+          conflicts.push({
+            choli_id: reqItem.choli_id,
+            choli_name: choliName,
+            customer_name: r.customer_name,
+            customer_phone: r.customer_phone,
+            start_date: r.start_date,
+            end_date: r.end_date,
+            source: 'bridal',
+            appointment_id: r.appointment_id,
+          });
+        }
+      }
+
+      // Also check manual rental status if not already covered by an overlapping bridal reservation
+      if (choliRow && choliRow.status === 'rented') {
+        const rentEnd = isValidDateStr(choliRow.return_date) && choliRow.return_date >= today ? choliRow.return_date : today;
+        if (dateRangesOverlap(start, end, today, rentEnd)) {
+          const alreadyListed = conflicts.some(
+            (cf) =>
+              cf.choli_id === reqItem.choli_id &&
+              cf.customer_name.trim().toLowerCase() === String(choliRow.rented_to || '').trim().toLowerCase() &&
+              cf.end_date === rentEnd
+          );
+          if (!alreadyListed) {
+            conflicts.push({
+              choli_id: reqItem.choli_id,
+              choli_name: choliName,
+              customer_name: String(choliRow.rented_to || 'Active Renter'),
+              customer_phone: String(choliRow.rented_phone || ''),
+              start_date: today,
+              end_date: rentEnd,
+              source: 'rental',
+              appointment_id: null,
+            });
+          }
+        }
+      }
+    }
+
+    return c.json({ conflicts });
+  } catch (err) {
+    console.error('Choli conflict check failed:', err);
+    return c.json({ error: 'Failed to check choli availability' }, 500);
   }
 });
 

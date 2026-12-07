@@ -598,6 +598,9 @@ function generateOrderCardHtml(a) {
           ${renderStatusBadge(a.status)}
           ${a.staff_name ? `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap"><i class="fa-solid fa-user-check text-[9px]"></i> ${escapeHtml(a.staff_name)}</span>` : ''}
           ${!isCancelled ? `
+          <button type="button" onclick="openBillModal(${a.id})" class="text-[10px] text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200 font-bold transition flex items-center gap-1 active:scale-95">
+            <i class="fa-solid fa-file-invoice text-[9px]"></i> Bill
+          </button>
           <button type="button" onclick="openEditBookingModal(${a.id})" class="text-[10px] text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-rose-700 px-2 py-0.5 rounded-full border border-slate-200 font-bold transition flex items-center gap-1 active:scale-95">
             <i class="fa-solid fa-pen text-[9px]"></i> Edit
           </button>` : ''}
@@ -1277,6 +1280,459 @@ function closePaymentModal() {
   currentPaymentAppointment = null;
 }
 
+function openBillFromPaymentModal() {
+  const apptId = currentPaymentAppointmentId;
+  if (!apptId) return;
+  closePaymentModal();
+  openBillModal(apptId);
+}
+
+// ─────────────────────────────────────────────
+// CUSTOMER BILL & OPTIONAL WHATSAPP RECEIPT
+// ─────────────────────────────────────────────
+let currentBillData = null;
+
+async function openBillModal(apptId) {
+  const modal = document.getElementById('billModal');
+  const preview = document.getElementById('billPreviewContainer');
+  if (!modal || !preview) return;
+
+  currentBillData = null;
+  document.getElementById('billModalNumber').textContent = `Invoice #VBP-${String(apptId).padStart(4, '0')}`;
+  preview.innerHTML = '<p class="text-center text-slate-400 py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Loading bill...</p>';
+  modal.classList.remove('hidden');
+
+  try {
+    const res = await apiFetch(`/api/appointments/${apptId}/bill`);
+    const data = await res.json();
+    if (!res.ok || !data.appointment) {
+      preview.innerHTML = `<p class="text-center text-rose-500 py-4">${escapeHtml(data.error || 'Could not load bill details.')}</p>`;
+      return;
+    }
+
+    currentBillData = data;
+    document.getElementById('billModalNumber').textContent = `Invoice #${data.billNo} • ${data.appointment.appointment_date}`;
+    const phoneInput = document.getElementById('billRecipientPhone');
+    if (phoneInput) phoneInput.value = data.appointment.customer_phone || '';
+    const incPay = document.getElementById('billIncludePayments');
+    if (incPay) incPay.checked = (data.payments || []).length > 0;
+
+    renderBillPreviewCard(data);
+    updateBillWhatsappLink();
+
+    const shareBtn = document.getElementById('billSharePdfBtn');
+    if (shareBtn) {
+      const canNativeShareFile = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function';
+      shareBtn.classList.toggle('hidden', !canNativeShareFile);
+    }
+  } catch (err) {
+    if (err.message !== 'Unauthorized') {
+      preview.innerHTML = '<p class="text-center text-rose-500 py-4">Network error loading bill.</p>';
+    }
+  }
+}
+
+function closeBillModal() {
+  document.getElementById('billModal')?.classList.add('hidden');
+  currentBillData = null;
+}
+
+function renderBillPreviewCard(data) {
+  const preview = document.getElementById('billPreviewContainer');
+  if (!preview || !data) return;
+
+  const a = data.appointment;
+  const isBridal = a.is_bridal === 1 || (a.sessions && a.sessions.length > 0) || (a.cholis && a.cholis.length > 0);
+  const total = Number(data.total || 0);
+  const paid = Number(data.paid || 0);
+  const due = Number(data.balanceDue || 0);
+  const statusLabel = due <= 0 && total > 0 ? 'PAID IN FULL' : paid > 0 ? 'PARTIAL PAID' : 'PAYMENT DUE';
+  const statusClass =
+    due <= 0 && total > 0
+      ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+      : paid > 0
+      ? 'bg-amber-100 text-amber-800 border-amber-200'
+      : 'bg-rose-100 text-rose-800 border-rose-200';
+
+  const servicesHtml = (a.services || []).length > 0
+    ? a.services
+        .map(
+          (s) => `
+        <div class="flex items-center justify-between gap-2 text-[11px] py-0.5">
+          <span class="text-slate-700 truncate">${escapeHtml(s.service_name)}</span>
+          <span class="font-semibold text-slate-900 shrink-0">₹${Number(s.price || 0).toLocaleString('en-IN')}</span>
+        </div>`
+        )
+        .join('')
+    : a.services_list
+    ? `<p class="text-[11px] text-slate-700">${escapeHtml(a.services_list)}</p>`
+    : '';
+
+  const sessionsHtml =
+    a.sessions && a.sessions.length > 0
+      ? `
+      <div class="pt-2 border-t border-slate-100 space-y-1">
+        <p class="text-[10px] font-bold text-rose-700 uppercase tracking-wider">Bridal Schedule (${a.sessions.length} Days)</p>
+        ${a.sessions
+          .map(
+            (s, i) => `
+          <div class="bg-rose-50/60 border border-rose-100 rounded-lg px-2 py-1 text-[11px]">
+            <div class="flex items-center justify-between gap-2 font-bold text-slate-800">
+              <span class="truncate">${i + 1}. ${escapeHtml(s.session_title || 'Day ' + (i + 1))}</span>
+              <span class="text-[10px] text-rose-700 shrink-0">${escapeHtml(s.session_date)} ${escapeHtml(s.session_time)}</span>
+            </div>
+            ${s.services_list ? `<p class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(s.services_list)}</p>` : ''}
+          </div>`
+          )
+          .join('')}
+      </div>`
+      : '';
+
+  const cholisHtml =
+    a.cholis && a.cholis.length > 0
+      ? `
+      <div class="pt-2 border-t border-slate-100 space-y-1">
+        <p class="text-[10px] font-bold text-amber-800 uppercase tracking-wider">Bridal Cholis (${a.cholis.length})</p>
+        ${a.cholis
+          .map(
+            (ch) => `
+          <div class="flex items-center justify-between gap-2 text-[11px] bg-amber-50/60 border border-amber-100 rounded-lg px-2 py-1">
+            <div class="min-w-0">
+              <p class="font-bold text-slate-800 truncate">${escapeHtml(ch.choli_name)}</p>
+              ${ch.return_date ? `<p class="text-[10px] text-amber-800">Return: ${escapeHtml(ch.return_date)}</p>` : ''}
+            </div>
+            <span class="font-bold text-rose-700 shrink-0">₹${Number(ch.rent_price || 0).toLocaleString('en-IN')}</span>
+          </div>`
+          )
+          .join('')}
+      </div>`
+      : '';
+
+  const paymentsHtml =
+    (data.payments || []).length > 0
+      ? `
+      <div class="pt-2 border-t border-slate-100 space-y-1">
+        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Payments Received</p>
+        ${data.payments
+          .map(
+            (p) => `
+          <div class="flex items-center justify-between text-[11px] text-slate-600">
+            <span class="truncate">${escapeHtml(String(p.payment_date || '').slice(0, 10))} (${escapeHtml(String(p.payment_method || 'cash').toUpperCase())})${p.note ? ' - ' + escapeHtml(p.note) : ''}</span>
+            <span class="font-bold text-emerald-700 shrink-0">₹${Number(p.amount || 0).toLocaleString('en-IN')}</span>
+          </div>`
+          )
+          .join('')}
+      </div>`
+      : '';
+
+  preview.innerHTML = `
+    <div class="text-center border-b border-dashed border-rose-200 pb-2.5">
+      <h4 class="font-bold text-slate-900 serif text-base">${escapeHtml(data.parlourName || parlourTitle)}</h4>
+      ${data.parlourPhone ? `<p class="text-[11px] text-slate-500 font-mono">${escapeHtml(data.parlourPhone)}</p>` : ''}
+      <div class="mt-1.5 flex items-center justify-center gap-1.5 flex-wrap">
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">${isBridal ? 'Bridal Package Bill' : 'Service Bill'}</span>
+        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${statusClass}">${statusLabel}</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-1.5 text-[11px] bg-slate-50 rounded-xl p-2 border border-slate-100">
+      <div><span class="text-slate-400">Customer:</span> <strong class="text-slate-900">${escapeHtml(a.customer_name)}</strong></div>
+      <div class="text-right font-mono"><span class="text-slate-400">Bill:</span> <strong>${escapeHtml(data.billNo)}</strong></div>
+      <div><span class="text-slate-400">Phone:</span> <span class="font-mono text-slate-700">${escapeHtml(a.customer_phone)}</span></div>
+      <div class="text-right"><span class="text-slate-400">Date:</span> <span class="text-slate-700">${escapeHtml(a.appointment_date)}</span></div>
+    </div>
+
+    ${sessionsHtml}
+    ${servicesHtml ? `<div class="pt-1.5 border-t border-slate-100"><p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Services</p>${servicesHtml}</div>` : ''}
+    ${cholisHtml}
+    ${paymentsHtml}
+
+    <div class="pt-2.5 border-t-2 border-dashed border-rose-200 space-y-1 text-xs">
+      <div class="flex items-center justify-between font-bold text-slate-900">
+        <span>Total Bill</span>
+        <span>₹${total.toLocaleString('en-IN')}</span>
+      </div>
+      <div class="flex items-center justify-between text-emerald-700 font-semibold">
+        <span>Amount Paid</span>
+        <span>₹${paid.toLocaleString('en-IN')}</span>
+      </div>
+      <div class="flex items-center justify-between ${due > 0 ? 'text-amber-700' : 'text-emerald-700'} font-extrabold text-sm pt-1 border-t border-slate-100">
+        <span>Balance Due</span>
+        <span>₹${due.toLocaleString('en-IN')}</span>
+      </div>
+    </div>
+  `;
+}
+
+function buildCustomerBillWhatsAppText(data, includePayments = true) {
+  const a = data.appointment;
+  const isBridal = a.is_bridal === 1 || (a.sessions && a.sessions.length > 0) || (a.cholis && a.cholis.length > 0);
+  const total = Number(data.total || 0);
+  const paid = Number(data.paid || 0);
+  const due = Number(data.balanceDue || 0);
+  const statusText = due <= 0 && total > 0 ? 'PAID IN FULL' : paid > 0 ? 'PARTIAL PAID' : 'UNPAID';
+
+  const lines = [];
+  lines.push(`*${data.parlourName || parlourTitle}*`);
+  if (data.parlourPhone) lines.push(`Phone: ${data.parlourPhone}`);
+  lines.push(`--------------------------`);
+  lines.push(`*${isBridal ? 'BRIDAL PACKAGE BILL' : 'CUSTOMER BILL'}* (${data.billNo})`);
+  lines.push(`Customer: *${a.customer_name}*`);
+  lines.push(`Date: ${a.appointment_date} at ${a.appointment_time}`);
+
+  if (a.sessions && a.sessions.length > 0) {
+    lines.push(``);
+    lines.push(`*Bridal Schedule:*`);
+    a.sessions.forEach((s, idx) => {
+      const srv = s.services_list ? ` - ${s.services_list}` : '';
+      lines.push(`${idx + 1}. ${s.session_title || 'Day ' + (idx + 1)} (${s.session_date} ${s.session_time})${srv}`);
+    });
+  } else if (a.services && a.services.length > 0) {
+    lines.push(``);
+    lines.push(`*Services:*`);
+    a.services.forEach((s) => {
+      lines.push(`- ${s.service_name}: ₹${Number(s.price || 0).toLocaleString('en-IN')}`);
+    });
+  } else if (a.services_list) {
+    lines.push(`Services: ${a.services_list}`);
+  }
+
+  if (a.cholis && a.cholis.length > 0) {
+    lines.push(``);
+    lines.push(`*Bridal Cholis:*`);
+    a.cholis.forEach((ch) => {
+      const ret = ch.return_date ? ` (Return: ${ch.return_date})` : '';
+      lines.push(`- ${ch.choli_name}: ₹${Number(ch.rent_price || 0).toLocaleString('en-IN')}${ret}`);
+    });
+  }
+
+  lines.push(``);
+  lines.push(`*Bill Summary:*`);
+  lines.push(`Total Bill: *₹${total.toLocaleString('en-IN')}*`);
+  lines.push(`Paid: ₹${paid.toLocaleString('en-IN')}`);
+  lines.push(`Balance Due: *₹${due.toLocaleString('en-IN')}*`);
+  lines.push(`Status: ${statusText}`);
+
+  if (includePayments && data.payments && data.payments.length > 0) {
+    lines.push(``);
+    lines.push(`*Payments Received:*`);
+    data.payments.forEach((p) => {
+      const dt = String(p.payment_date || '').slice(0, 10);
+      const method = String(p.payment_method || 'cash').toUpperCase();
+      lines.push(`- ₹${Number(p.amount || 0).toLocaleString('en-IN')} (${method}) on ${dt}`);
+    });
+  }
+
+  lines.push(`--------------------------`);
+  lines.push(`Thank you for choosing ${data.parlourName || parlourTitle}!`);
+  return lines.join('\n');
+}
+
+function updateBillWhatsappLink() {
+  if (!currentBillData) return;
+  const link = document.getElementById('billWhatsappSendLink');
+  const label = document.getElementById('billWhatsappBtnLabel');
+  if (!link) return;
+
+  const rawPhone = (document.getElementById('billRecipientPhone')?.value || '').trim();
+  const waPhone = formatWhatsAppPhone(rawPhone);
+  const includePayments = Boolean(document.getElementById('billIncludePayments')?.checked);
+  const text = encodeURIComponent(buildCustomerBillWhatsAppText(currentBillData, includePayments));
+
+  link.href = waPhone ? `https://wa.me/${waPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+  if (label) {
+    label.textContent = rawPhone ? `Send Bill on WhatsApp (${rawPhone})` : 'Send Bill on WhatsApp (Choose Contact)';
+  }
+}
+
+async function copyCustomerBillText() {
+  if (!currentBillData) return;
+  const includePayments = Boolean(document.getElementById('billIncludePayments')?.checked);
+  const text = buildCustomerBillWhatsAppText(currentBillData, includePayments);
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Bill text copied! Paste anywhere to share.', 'success');
+  } catch {
+    showToast('Could not copy automatically. Use Send on WhatsApp.', 'info');
+  }
+}
+
+function buildCustomerBillPdfDoc(data) {
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    showToast('PDF generator is still loading. Please try again.', 'error');
+    return null;
+  }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const a = data.appointment;
+  const isBridal = a.is_bridal === 1 || (a.sessions && a.sessions.length > 0) || (a.cholis && a.cholis.length > 0);
+  const total = Number(data.total || 0);
+  const paid = Number(data.paid || 0);
+  const due = Number(data.balanceDue || 0);
+
+  // Header band
+  doc.setFillColor(190, 18, 60);
+  doc.rect(0, 0, 210, 32, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(18);
+  doc.setFont(undefined, 'bold');
+  doc.text(data.parlourName || parlourTitle, 14, 15);
+  doc.setFontSize(10);
+  doc.setFont(undefined, 'normal');
+  doc.text(`Phone: ${data.parlourPhone || ''}`, 14, 23);
+  doc.setFontSize(12);
+  doc.setFont(undefined, 'bold');
+  doc.text(isBridal ? 'BRIDAL PACKAGE BILL' : 'CUSTOMER BILL', 196, 15, { align: 'right' });
+  doc.setFontSize(9.5);
+  doc.setFont(undefined, 'normal');
+  doc.text(`Invoice: ${data.billNo}`, 196, 23, { align: 'right' });
+
+  // Customer info box
+  doc.setTextColor(30, 41, 59);
+  doc.setFontSize(10);
+  doc.setFont(undefined, 'bold');
+  doc.text(`Billed To: ${a.customer_name}`, 14, 42);
+  doc.setFont(undefined, 'normal');
+  doc.text(`Mobile: ${a.customer_phone}`, 14, 48);
+  if (a.staff_name) doc.text(`Beautician: ${a.staff_name}`, 14, 54);
+
+  doc.text(`Booking Date: ${a.appointment_date} ${a.appointment_time}`, 196, 42, { align: 'right' });
+  const statusStr = due <= 0 && total > 0 ? 'PAID IN FULL' : paid > 0 ? 'PARTIAL PAID' : 'PAYMENT DUE';
+  doc.setFont(undefined, 'bold');
+  doc.text(`Payment Status: ${statusStr}`, 196, 48, { align: 'right' });
+
+  let cursorY = a.staff_name ? 61 : 56;
+
+  // Sessions table (if Bridal)
+  if (a.sessions && a.sessions.length > 0) {
+    doc.autoTable({
+      startY: cursorY,
+      head: [['Day / Session', 'Date & Time', 'Included Services']],
+      body: a.sessions.map((s, i) => [
+        s.session_title || `Day ${i + 1}`,
+        `${s.session_date} ${s.session_time}`,
+        s.services_list || '-',
+      ]),
+      headStyles: { fillColor: [190, 18, 60], textColor: 255, fontSize: 9 },
+      styles: { fontSize: 9, cellPadding: 3 },
+      margin: { left: 14, right: 14 },
+    });
+    cursorY = doc.lastAutoTable.finalY + 6;
+  }
+
+  // Itemized Services & Cholis table
+  const itemRows = [];
+  if (a.services && a.services.length > 0) {
+    a.services.forEach((s) => {
+      itemRows.push(['Service', s.service_name, `Rs. ${Number(s.price || 0).toLocaleString('en-IN')}`]);
+    });
+  } else if (a.services_list) {
+    itemRows.push(['Services', a.services_list, '-']);
+  }
+  if (a.cholis && a.cholis.length > 0) {
+    a.cholis.forEach((ch) => {
+      const desc = ch.return_date ? `${ch.choli_name} (Return: ${ch.return_date})` : ch.choli_name;
+      itemRows.push(['Bridal Choli', desc, `Rs. ${Number(ch.rent_price || 0).toLocaleString('en-IN')}`]);
+    });
+  }
+
+  if (itemRows.length > 0) {
+    doc.autoTable({
+      startY: cursorY,
+      head: [['Type', 'Description', 'Amount']],
+      body: itemRows,
+      headStyles: { fillColor: [51, 65, 85], textColor: 255, fontSize: 9 },
+      columnStyles: { 2: { halign: 'right', fontStyle: 'bold' } },
+      styles: { fontSize: 9, cellPadding: 3 },
+      margin: { left: 14, right: 14 },
+    });
+    cursorY = doc.lastAutoTable.finalY + 6;
+  }
+
+  // Payment history table
+  const includePayments = Boolean(document.getElementById('billIncludePayments')?.checked);
+  if (includePayments && data.payments && data.payments.length > 0) {
+    doc.autoTable({
+      startY: cursorY,
+      head: [['Payment Date', 'Method', 'Note', 'Paid']],
+      body: data.payments.map((p) => [
+        String(p.payment_date || '').slice(0, 10),
+        String(p.payment_method || 'cash').toUpperCase(),
+        p.note || '-',
+        `Rs. ${Number(p.amount || 0).toLocaleString('en-IN')}`,
+      ]),
+      headStyles: { fillColor: [16, 185, 129], textColor: 255, fontSize: 9 },
+      columnStyles: { 3: { halign: 'right', fontStyle: 'bold' } },
+      styles: { fontSize: 8.5, cellPadding: 2.5 },
+      margin: { left: 14, right: 14 },
+    });
+    cursorY = doc.lastAutoTable.finalY + 8;
+  }
+
+  // Totals box
+  doc.setFillColor(255, 241, 242);
+  doc.roundedRect(120, cursorY, 76, 28, 3, 3, 'F');
+  doc.setFontSize(10);
+  doc.setTextColor(30, 41, 59);
+  doc.setFont(undefined, 'normal');
+  doc.text('Total Bill:', 125, cursorY + 8);
+  doc.setFont(undefined, 'bold');
+  doc.text(`Rs. ${total.toLocaleString('en-IN')}`, 191, cursorY + 8, { align: 'right' });
+
+  doc.setFont(undefined, 'normal');
+  doc.setTextColor(4, 120, 87);
+  doc.text('Amount Paid:', 125, cursorY + 15);
+  doc.setFont(undefined, 'bold');
+  doc.text(`Rs. ${paid.toLocaleString('en-IN')}`, 191, cursorY + 15, { align: 'right' });
+
+  doc.setFontSize(11);
+  doc.setTextColor(due > 0 ? 180 : 4, due > 0 ? 83 : 120, due > 0 ? 9 : 87);
+  doc.text('Balance Due:', 125, cursorY + 23);
+  doc.text(`Rs. ${due.toLocaleString('en-IN')}`, 191, cursorY + 23, { align: 'right' });
+
+  doc.setTextColor(100, 116, 139);
+  doc.setFontSize(9);
+  doc.setFont(undefined, 'italic');
+  doc.text(`Thank you for visiting ${data.parlourName || parlourTitle}!`, 105, cursorY + 38, { align: 'center' });
+
+  return doc;
+}
+
+function downloadCustomerBillPdf() {
+  if (!currentBillData) return;
+  const doc = buildCustomerBillPdfDoc(currentBillData);
+  if (!doc) return;
+  const safeName = (currentBillData.appointment.customer_name || 'Customer').replace(/[^a-zA-Z0-9]/g, '_');
+  doc.save(`${currentBillData.billNo}_${safeName}.pdf`);
+  showToast('PDF Bill downloaded!', 'success');
+}
+
+async function shareCustomerBillPdf() {
+  if (!currentBillData) return;
+  const doc = buildCustomerBillPdfDoc(currentBillData);
+  if (!doc) return;
+  try {
+    const safeName = (currentBillData.appointment.customer_name || 'Customer').replace(/[^a-zA-Z0-9]/g, '_');
+    const filename = `${currentBillData.billNo}_${safeName}.pdf`;
+    const blob = doc.output('blob');
+    const file = new File([blob], filename, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: `${currentBillData.parlourName || parlourTitle} Bill (${currentBillData.billNo})`,
+        text: `Bill for ${currentBillData.appointment.customer_name}`,
+        files: [file],
+      });
+    } else {
+      doc.save(filename);
+      showToast('PDF saved. Attach it in WhatsApp to send.', 'info');
+    }
+  } catch (err) {
+    if (err && err.name !== 'AbortError') {
+      showToast('Could not share PDF directly. Use Download PDF instead.', 'info');
+    }
+  }
+}
+
 async function loadPaymentHistory(apptId) {
   try {
     const res = await apiFetch('/api/appointments/' + apptId + '/payments');
@@ -1698,6 +2154,10 @@ function removeBridalSession(idx) {
 function updateSessionField(idx, field, value) {
   if (bridalSessions[idx]) {
     bridalSessions[idx][field] = value;
+    if (field === 'date' && currentBookingMode === 'bridal') {
+      renderBridalCholiPickerOptions();
+      renderBridalSelectedCholis();
+    }
   }
 }
 
@@ -1775,6 +2235,14 @@ async function loadCholiOptions() {
   }
 }
 
+function getBridalPackageStartDate() {
+  const dates = bridalSessions
+    .map((s) => s.date)
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || ''))
+    .sort();
+  return dates[0] || getLocalTodayStr();
+}
+
 function getDefaultBridalCholiReturnDate() {
   const dates = bridalSessions
     .map((s) => s.date)
@@ -1782,6 +2250,65 @@ function getDefaultBridalCholiReturnDate() {
     .sort();
   const base = dates.length > 0 ? dates[dates.length - 1] : getLocalTodayStr();
   return addDaysLocal(base, 1);
+}
+
+function datesOverlap(startA, endA, startB, endB) {
+  if (!startA || !endA || !startB || !endB) return false;
+  return startA <= endB && endA >= startB;
+}
+
+function formatShortDate(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr || '';
+  const dt = parseLocalDate(dateStr);
+  return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+function formatShortDateRange(startDate, endDate) {
+  if (!startDate) return '';
+  if (!endDate || endDate === startDate) return formatShortDate(startDate);
+  return `${formatShortDate(startDate)} → ${formatShortDate(endDate)}`;
+}
+
+function getCholiConflictsLocal(choliItem, startDate, endDate) {
+  if (!choliItem) return [];
+  const start = startDate || getLocalTodayStr();
+  const end = !endDate || endDate < start ? start : endDate;
+  const conflicts = [];
+  const bookings = Array.isArray(choliItem.upcoming_bookings) ? choliItem.upcoming_bookings : [];
+
+  bookings.forEach((b) => {
+    if (editingAppointmentId && Number(b.appointment_id) === Number(editingAppointmentId)) return;
+    if (datesOverlap(start, end, b.start_date, b.end_date)) {
+      conflicts.push({
+        customer_name: b.customer_name || 'Another Bride',
+        start_date: b.start_date,
+        end_date: b.end_date,
+        source: 'bridal',
+        appointment_id: b.appointment_id,
+      });
+    }
+  });
+
+  if (choliItem.status === 'rented') {
+    const today = getLocalTodayStr();
+    const rentEnd = choliItem.return_date && choliItem.return_date >= today ? choliItem.return_date : today;
+    if (datesOverlap(start, end, today, rentEnd)) {
+      const already = conflicts.some(
+        (c) => c.customer_name.trim().toLowerCase() === String(choliItem.rented_to || '').trim().toLowerCase() && c.end_date === rentEnd
+      );
+      if (!already) {
+        conflicts.push({
+          customer_name: choliItem.rented_to || 'Current Renter',
+          start_date: today,
+          end_date: rentEnd,
+          source: 'rental',
+          appointment_id: null,
+        });
+      }
+    }
+  }
+
+  return conflicts;
 }
 
 function toggleBridalCholiPicker() {
@@ -1824,24 +2351,51 @@ function renderBridalCholiPickerOptions() {
   }
 
   const selectedIds = new Set(bridalCholis.filter((c) => c.choli_id).map((c) => Number(c.choli_id)));
+  const pkgStart = getBridalPackageStartDate();
+  const pkgDefaultEnd = getDefaultBridalCholiReturnDate();
 
   container.innerHTML = filtered
     .map((item) => {
       const isChecked = selectedIds.has(Number(item.id));
+      const existingSel = bridalCholis.find((c) => Number(c.choli_id) === Number(item.id));
+      const checkEnd = existingSel?.return_date || pkgDefaultEnd;
+      const clashes = getCholiConflictsLocal(item, pkgStart, checkEnd);
+      const otherUpcoming = (item.upcoming_bookings || []).filter(
+        (b) => !(editingAppointmentId && Number(b.appointment_id) === Number(editingAppointmentId))
+      );
+      const hasClash = clashes.length > 0;
       const isAvail = item.status === 'available';
       const rent = Number(item.rent_price || 0);
       const deposit = Number(item.sale_price || 0);
+
+      let statusBadgesHtml = '';
+      if (hasClash) {
+        const firstClash = clashes[0];
+        statusBadgesHtml = `
+          <span class="text-rose-700 bg-rose-100 border border-rose-300 px-1.5 rounded-full font-extrabold">
+            <i class="fa-solid fa-triangle-exclamation text-[9px] mr-0.5"></i>Clash: ${escapeHtml(formatShortDateRange(firstClash.start_date, firstClash.end_date))} (${escapeHtml(firstClash.customer_name)})
+          </span>`;
+      } else if (otherUpcoming.length > 0) {
+        const nextB = otherUpcoming[0];
+        statusBadgesHtml = `
+          <span class="text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 rounded-full font-bold">Free for your dates</span>
+          <span class="text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 rounded-full font-semibold">Booked: ${escapeHtml(formatShortDateRange(nextB.start_date, nextB.end_date))}</span>`;
+      } else {
+        statusBadgesHtml = `
+          <span class="${isAvail ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-amber-800 bg-amber-50 border-amber-200'} border px-1.5 rounded-full font-bold">
+            ${isAvail ? 'Available' : 'Rented Today' + (item.rented_to ? ': ' + escapeHtml(item.rented_to) : '')}
+          </span>`;
+      }
+
       return `
-      <label class="flex items-center justify-between gap-2 p-2 rounded-xl border ${isChecked ? 'bg-rose-50/90 border-rose-300' : 'bg-slate-50/70 border-slate-100 hover:bg-rose-50/40'} cursor-pointer text-[11px] transition">
+      <label class="flex items-center justify-between gap-2 p-2 rounded-xl border ${hasClash ? 'bg-rose-50/90 border-rose-300' : isChecked ? 'bg-rose-50/80 border-rose-300' : 'bg-slate-50/70 border-slate-100 hover:bg-rose-50/40'} cursor-pointer text-[11px] transition">
         <div class="flex items-center gap-2 min-w-0 flex-1">
           <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleBridalCholi(${item.id})" class="rounded accent-rose-600 shrink-0">
           <div class="min-w-0 flex-1">
-            <p class="${isChecked ? 'font-bold text-rose-950' : 'font-semibold text-slate-800'} truncate">${escapeHtml(item.name)}</p>
-            <div class="flex items-center gap-1.5 flex-wrap text-[10px]">
+            <p class="${isChecked || hasClash ? 'font-bold text-rose-950' : 'font-semibold text-slate-800'} truncate">${escapeHtml(item.name)}</p>
+            <div class="flex items-center gap-1 flex-wrap text-[10px] mt-0.5">
               <span class="text-slate-500">${escapeHtml(item.category || 'Bridal')}</span>
-              <span class="${isAvail ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-amber-800 bg-amber-50 border-amber-200'} border px-1.5 rounded-full font-bold">
-                ${isAvail ? 'Available' : 'Rented' + (item.rented_to ? ': ' + escapeHtml(item.rented_to) : '')}
-              </span>
+              ${statusBadgesHtml}
               ${deposit > 0 ? `<span class="text-slate-400">Dep ₹${deposit.toLocaleString('en-IN')}</span>` : ''}
             </div>
           </div>
@@ -1908,6 +2462,10 @@ function updateBridalCholiField(idx, field, val) {
     calcBridalTotal(true);
   } else {
     bridalCholis[idx][field] = val;
+    if (field === 'return_date') {
+      renderBridalCholiPickerOptions();
+      renderBridalSelectedCholis();
+    }
   }
 }
 
@@ -1916,6 +2474,40 @@ function removeBridalCholi(idx) {
   renderBridalCholiPickerOptions();
   renderBridalSelectedCholis();
   calcBridalTotal(true);
+}
+
+function updateBridalCholiConflictBanner() {
+  const warnBox = document.getElementById('bridalCholiConflictWarning');
+  const warnTxt = document.getElementById('bridalCholiConflictText');
+  if (!warnBox || !warnTxt) return;
+
+  if (currentBookingMode !== 'bridal' || bridalCholis.length === 0) {
+    warnBox.classList.add('hidden');
+    return;
+  }
+
+  const pkgStart = getBridalPackageStartDate();
+  const defaultEnd = getDefaultBridalCholiReturnDate();
+  const conflictSummaries = [];
+
+  bridalCholis.forEach((ch) => {
+    if (!ch.choli_id) return;
+    const item = availableCholisOptions.find((o) => Number(o.id) === Number(ch.choli_id));
+    if (!item) return;
+    const clashes = getCholiConflictsLocal(item, pkgStart, ch.return_date || defaultEnd);
+    clashes.forEach((c) => {
+      conflictSummaries.push(
+        `<strong>${escapeHtml(ch.choli_name)}</strong> overlaps with <strong>${escapeHtml(c.customer_name)}</strong> (${escapeHtml(formatShortDateRange(c.start_date, c.end_date))})`
+      );
+    });
+  });
+
+  if (conflictSummaries.length === 0) {
+    warnBox.classList.add('hidden');
+  } else {
+    warnTxt.innerHTML = `<strong>Choli Date Clash Warning:</strong> ${conflictSummaries.join('; ')}. Choose another choli or adjust return dates to avoid double-booking.`;
+    warnBox.classList.remove('hidden');
+  }
 }
 
 function renderBridalSelectedCholis() {
@@ -1932,38 +2524,53 @@ function renderBridalSelectedCholis() {
   if (!container) return;
   if (bridalCholis.length === 0) {
     container.innerHTML = `<p class="text-[11px] text-slate-400 italic">No cholis added yet. Tap "Choose Cholis" to include bridal outfits in this package.</p>`;
+    updateBridalCholiConflictBanner();
     return;
   }
 
+  const pkgStart = getBridalPackageStartDate();
+  const defaultEnd = getDefaultBridalCholiReturnDate();
+
   container.innerHTML = bridalCholis
-    .map(
-      (ch, idx) => `
-    <div class="bg-amber-50/60 border border-amber-200/80 rounded-xl p-2 space-y-1.5">
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5 min-w-0">
-          <i class="fa-solid fa-person-dress text-rose-600 text-[11px] shrink-0"></i>
-          <span class="font-bold text-slate-900 text-[11px] truncate">${escapeHtml(ch.choli_name)}</span>
-          ${ch.choli_id ? `<span class="text-[9px] font-bold bg-white border border-amber-200 text-amber-800 px-1.5 py-0.2 rounded-full shrink-0">Wardrobe</span>` : `<span class="text-[9px] font-bold bg-white border border-slate-200 text-slate-600 px-1.5 py-0.2 rounded-full shrink-0">Custom</span>`}
+    .map((ch, idx) => {
+      const opt = ch.choli_id ? availableCholisOptions.find((o) => Number(o.id) === Number(ch.choli_id)) : null;
+      const clashes = opt ? getCholiConflictsLocal(opt, pkgStart, ch.return_date || defaultEnd) : [];
+      const hasClash = clashes.length > 0;
+
+      return `
+      <div class="${hasClash ? 'bg-rose-50/80 border-rose-300' : 'bg-amber-50/60 border-amber-200/80'} border rounded-xl p-2 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <i class="fa-solid fa-person-dress text-rose-600 text-[11px] shrink-0"></i>
+            <span class="font-bold text-slate-900 text-[11px] truncate">${escapeHtml(ch.choli_name)}</span>
+            ${ch.choli_id ? `<span class="text-[9px] font-bold bg-white border border-amber-200 text-amber-800 px-1.5 py-0.2 rounded-full shrink-0">Wardrobe</span>` : `<span class="text-[9px] font-bold bg-white border border-slate-200 text-slate-600 px-1.5 py-0.2 rounded-full shrink-0">Custom</span>`}
+          </div>
+          <button type="button" onclick="removeBridalCholi(${idx})" class="text-rose-500 hover:text-rose-700 text-xs p-0.5 shrink-0" title="Remove choli">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
         </div>
-        <button type="button" onclick="removeBridalCholi(${idx})" class="text-rose-500 hover:text-rose-700 text-xs p-0.5 shrink-0" title="Remove choli">
-          <i class="fa-solid fa-trash-can"></i>
-        </button>
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <label class="block text-[9px] font-semibold text-slate-500 mb-0.5">Rent (₹)</label>
-          <input type="number" min="0" value="${Number(ch.rent_price || 0)}" onchange="updateBridalCholiField(${idx}, 'rent_price', this.value)"
-            class="w-full px-2 py-1 bg-white border border-amber-200 rounded-lg text-[11px] font-bold text-rose-700 focus:outline-none focus:border-rose-400">
+        ${hasClash ? `
+        <div class="text-[10px] font-bold text-rose-700 bg-white/90 border border-rose-200 rounded-lg px-2 py-1 flex items-center gap-1.5">
+          <i class="fa-solid fa-triangle-exclamation text-rose-600 shrink-0"></i>
+          <span>Date clash with ${escapeHtml(clashes[0].customer_name)} (${escapeHtml(formatShortDateRange(clashes[0].start_date, clashes[0].end_date))})</span>
+        </div>` : ''}
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[9px] font-semibold text-slate-500 mb-0.5">Rent (₹)</label>
+            <input type="number" min="0" value="${Number(ch.rent_price || 0)}" onchange="updateBridalCholiField(${idx}, 'rent_price', this.value)"
+              class="w-full px-2 py-1 bg-white border border-amber-200 rounded-lg text-[11px] font-bold text-rose-700 focus:outline-none focus:border-rose-400">
+          </div>
+          <div>
+            <label class="block text-[9px] font-semibold text-slate-500 mb-0.5">Return Date</label>
+            <input type="date" value="${escapeAttr(ch.return_date || '')}" onchange="updateBridalCholiField(${idx}, 'return_date', this.value)"
+              class="w-full px-2 py-1 bg-white border border-amber-200 rounded-lg text-[11px] font-medium text-slate-700 focus:outline-none focus:border-rose-400">
+          </div>
         </div>
-        <div>
-          <label class="block text-[9px] font-semibold text-slate-500 mb-0.5">Return Date</label>
-          <input type="date" value="${escapeAttr(ch.return_date || '')}" onchange="updateBridalCholiField(${idx}, 'return_date', this.value)"
-            class="w-full px-2 py-1 bg-white border border-amber-200 rounded-lg text-[11px] font-medium text-slate-700 focus:outline-none focus:border-rose-400">
-        </div>
-      </div>
-    </div>`
-    )
+      </div>`;
+    })
     .join('');
+
+  updateBridalCholiConflictBanner();
 }
 
 function renderBridalSessions() {
@@ -2080,11 +2687,14 @@ function openBookingModal(prefilledDate, prefilledTime) {
   document.getElementById('advanceFieldsBox').classList.add('hidden');
   const staffSel = document.getElementById('bStaffId');
   if (staffSel) staffSel.value = '';
+  const sendBillCb = document.getElementById('bSendBillAfterSave');
+  if (sendBillCb) sendBillCb.checked = false;
 
   bridalSessions = [];
   bridalCholis = [];
   document.getElementById('bridalCholiPickerDropdown')?.classList.add('hidden');
   document.getElementById('bridalCustomCholiBox')?.classList.add('hidden');
+  document.getElementById('bridalCholiConflictWarning')?.classList.add('hidden');
   const choliSearchEl = document.getElementById('bridalCholiPickerSearch');
   if (choliSearchEl) choliSearchEl.value = '';
   const autoRentEl = document.getElementById('bAutoRentCholis');
@@ -2112,6 +2722,7 @@ function openEditBookingModal(apptId) {
   document.getElementById('bookingConflictWarning')?.classList.add('hidden');
   document.getElementById('bridalCholiPickerDropdown')?.classList.add('hidden');
   document.getElementById('bridalCustomCholiBox')?.classList.add('hidden');
+  document.getElementById('bridalCholiConflictWarning')?.classList.add('hidden');
   const choliSearchEl = document.getElementById('bridalCholiPickerSearch');
   if (choliSearchEl) choliSearchEl.value = '';
   const autoRentEl = document.getElementById('bAutoRentCholis');
@@ -2204,6 +2815,7 @@ function closeBookingModal() {
   document.getElementById('bookingConflictWarning')?.classList.add('hidden');
   document.getElementById('bridalCholiPickerDropdown')?.classList.add('hidden');
   document.getElementById('bridalCustomCholiBox')?.classList.add('hidden');
+  document.getElementById('bridalCholiConflictWarning')?.classList.add('hidden');
   document.getElementById('bridalBillBreakdown')?.classList.add('hidden');
   bridalSessions = [];
   bridalCholis = [];
@@ -2296,6 +2908,42 @@ async function handleSaveBooking(e) {
       : [];
     const auto_rent_cholis = Boolean(document.getElementById('bAutoRentCholis')?.checked);
 
+    // Server-side date-clash check for selected wardrobe cholis before saving
+    const wardrobeChecks = cholisPayload
+      .filter((ch) => ch.choli_id)
+      .map((ch) => ({
+        choli_id: Number(ch.choli_id),
+        start_date: getBridalPackageStartDate(),
+        end_date: ch.return_date || getDefaultBridalCholiReturnDate(),
+      }));
+    if (wardrobeChecks.length > 0) {
+      try {
+        const cfRes = await apiFetch('/api/cholis/check-conflicts', {
+          method: 'POST',
+          body: JSON.stringify({
+            items: wardrobeChecks,
+            exclude_appointment_id: editingAppointmentId || null,
+          }),
+        });
+        const cfData = await cfRes.json();
+        const clashes = cfData.conflicts || [];
+        if (clashes.length > 0) {
+          const msg = clashes
+            .map((c) => `${c.choli_name} is already booked for ${c.customer_name} (${formatShortDateRange(c.start_date, c.end_date)})`)
+            .join('\n');
+          const proceed = await showConfirm(
+            'Choli Date Clash Detected',
+            `${msg}\n\nDo you still want to save this booking?`
+          );
+          if (!proceed) {
+            return;
+          }
+        }
+      } catch {
+        // Non-fatal: continue save if conflict endpoint unreachable
+      }
+    }
+
     let res;
     if (editingAppointmentId) {
       res = await apiFetch(`/api/appointments/${editingAppointmentId}`, {
@@ -2345,9 +2993,14 @@ async function handleSaveBooking(e) {
 
     const data = await res.json();
     if (res.ok && data.success) {
+      const shouldOpenBill = Boolean(document.getElementById('bSendBillAfterSave')?.checked);
+      const savedApptId = editingAppointmentId || data.id;
       showToast(editingAppointmentId ? 'Booking updated!' : 'Booking confirmed & saved!', 'success');
       closeBookingModal();
       refreshAllOrderViews();
+      if (shouldOpenBill && savedApptId) {
+        openBillModal(savedApptId);
+      }
     } else {
       showToast(data.error || 'Failed to save booking', 'error');
     }
@@ -2389,7 +3042,7 @@ async function loadCholis() {
   try {
     const search = (document.getElementById('choliSearch')?.value || '').trim();
     const params = new URLSearchParams({ page: String(currentCholiPage), limit: String(CHOLIS_PAGE_SIZE) });
-    if (currentCholiFilter === 'available' || currentCholiFilter === 'rented') {
+    if (currentCholiFilter === 'available' || currentCholiFilter === 'rented' || currentCholiFilter === 'reserved') {
       params.set('status', currentCholiFilter);
     } else if (currentCholiFilter !== 'all') {
       params.set('category', currentCholiFilter);
@@ -2441,8 +3094,11 @@ function renderCholisList(list, total, page, totalPages) {
       const photoSrc = isSafeImageDataUrl(item.photo_data) ? item.photo_data : '';
       const isOverdue = !isAvail && item.return_date && item.return_date < todayStr;
 
+      const upcomingBookings = Array.isArray(item.upcoming_bookings) ? item.upcoming_bookings : [];
+      const hasUpcoming = upcomingBookings.length > 0;
+
       const waMsg = encodeURIComponent(
-        `Hello! Check out "${item.name}" from ${parlourTitle}.\nCategory: ${item.category}\nRent: ₹${rentPrice.toLocaleString('en-IN')}${salePrice > 0 ? '\nDeposit: ₹' + salePrice.toLocaleString('en-IN') : ''}\nStatus: ${isAvail ? 'Available Now' : 'Currently Booked'}`
+        `Hello! Check out "${item.name}" from ${parlourTitle}.\nCategory: ${item.category}\nRent: ₹${rentPrice.toLocaleString('en-IN')}${salePrice > 0 ? '\nDeposit: ₹' + salePrice.toLocaleString('en-IN') : ''}\nStatus: ${isAvail ? (hasUpcoming ? 'Available (Some dates reserved)' : 'Available Now') : 'Currently Rented'}`
       );
 
       return `
@@ -2457,9 +3113,15 @@ function renderCholisList(list, total, page, totalPages) {
               <i class="fa-solid fa-person-dress text-4xl text-rose-200"></i>
               <span class="text-[10px] text-slate-400">No Photo</span>
             </div>`}
-          <span class="absolute top-2 left-2 ${isAvail ? 'bg-emerald-600' : 'bg-rose-600'} text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm">
-            ${isAvail ? 'Available' : 'Rented'}
-          </span>
+          <div class="absolute top-2 left-2 flex flex-col items-start gap-1">
+            <span class="${isAvail ? 'bg-emerald-600' : 'bg-rose-600'} text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm">
+              ${isAvail ? 'Available' : 'Rented'}
+            </span>
+            ${hasUpcoming ? `
+            <span class="bg-indigo-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm flex items-center gap-1">
+              <i class="fa-regular fa-calendar-check text-[8px]"></i> ${upcomingBookings.length} Reserved
+            </span>` : ''}
+          </div>
           <span class="absolute top-2 right-2 bg-white/90 backdrop-blur-sm text-slate-800 text-[9px] font-bold px-2 py-0.5 rounded-md shadow-sm border border-slate-100">
             ${escapeHtml(item.category || 'Bridal')}
           </span>
@@ -2473,6 +3135,23 @@ function renderCholisList(list, total, page, totalPages) {
             <div class="mt-1.5 p-1.5 rounded-lg text-[10px] ${isOverdue ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">
               ${item.rented_to ? `<p class="font-bold truncate"><i class="fa-solid fa-user mr-1"></i>${escapeHtml(item.rented_to)}</p>` : ''}
               ${item.return_date ? `<p class="font-semibold">${isOverdue ? 'Overdue: ' : 'Return: '}${escapeHtml(item.return_date)}</p>` : ''}
+            </div>` : ''}
+            ${hasUpcoming ? `
+            <div class="mt-1.5 p-1.5 rounded-lg bg-indigo-50/80 border border-indigo-200/80 text-[10px] space-y-1">
+              <p class="font-extrabold text-indigo-800 uppercase tracking-wider text-[9px] flex items-center gap-1">
+                <i class="fa-regular fa-calendar text-[9px]"></i> Upcoming Dates
+              </p>
+              ${upcomingBookings
+                .slice(0, 3)
+                .map(
+                  (ub) => `
+                <button type="button" onclick="openBillModal(${ub.appointment_id})" class="w-full text-left flex items-center justify-between gap-1 bg-white/90 hover:bg-white px-1.5 py-0.5 rounded border border-indigo-100 text-slate-700 transition">
+                  <span class="font-bold text-indigo-700 shrink-0">${escapeHtml(formatShortDateRange(ub.start_date, ub.end_date))}</span>
+                  <span class="truncate text-slate-600 font-medium">${escapeHtml(ub.customer_name)}</span>
+                </button>`
+                )
+                .join('')}
+              ${upcomingBookings.length > 3 ? `<p class="text-[9px] text-indigo-600 font-bold text-center">+${upcomingBookings.length - 3} more bookings</p>` : ''}
             </div>` : ''}
           </div>
 
@@ -2682,11 +3361,35 @@ function openRentCholiModal(id) {
   document.getElementById('rentCholiItemTitle').textContent = item.name;
   document.getElementById('rentReturnDate').value = addDaysLocal(getLocalTodayStr(), 3);
   document.getElementById('rentCholiModal').classList.remove('hidden');
+  checkRentCholiModalConflict();
+}
+
+function checkRentCholiModalConflict() {
+  const warnBox = document.getElementById('rentCholiConflictWarning');
+  const warnTxt = document.getElementById('rentCholiConflictText');
+  if (!warnBox || !warnTxt || !rentingCholiId) return;
+
+  const item = cholisListCache.find((c) => c.id === rentingCholiId);
+  const returnDate = document.getElementById('rentReturnDate')?.value || getLocalTodayStr();
+  const today = getLocalTodayStr();
+  const bookings = Array.isArray(item?.upcoming_bookings) ? item.upcoming_bookings : [];
+  const clashes = bookings.filter((b) => datesOverlap(today, returnDate, b.start_date, b.end_date));
+
+  if (clashes.length === 0) {
+    warnBox.classList.add('hidden');
+  } else {
+    const summary = clashes
+      .map((c) => `<strong>${escapeHtml(c.customer_name)}</strong> (${escapeHtml(formatShortDateRange(c.start_date, c.end_date))})`)
+      .join(', ');
+    warnTxt.innerHTML = `<strong>Upcoming Bridal Booking Clash:</strong> This choli is reserved for ${summary}. Set an earlier return date if needed.`;
+    warnBox.classList.remove('hidden');
+  }
 }
 
 function closeRentCholiModal() {
   rentingCholiId = null;
   document.getElementById('rentCholiModal').classList.add('hidden');
+  document.getElementById('rentCholiConflictWarning')?.classList.add('hidden');
 }
 
 async function handleSubmitRentCholi(e) {
@@ -2705,6 +3408,7 @@ async function handleSubmitRentCholi(e) {
       showToast(`Marked rented to ${rented_to}!`, 'success');
       closeRentCholiModal();
       loadCholis();
+      loadCholiOptions();
     } else {
       showToast('Failed to update rental status', 'error');
     }
@@ -2724,6 +3428,7 @@ async function returnCholi(id) {
     if (res.ok) {
       showToast('Choli marked as available!', 'success');
       loadCholis();
+      loadCholiOptions();
     }
   } catch (err) {
     if (err.message !== 'Unauthorized') showToast('Failed to update choli', 'error');
@@ -2738,6 +3443,7 @@ async function deleteCholi(id) {
     if (res.ok) {
       showToast('Choli deleted.', 'info');
       loadCholis();
+      loadCholiOptions();
     }
   } catch (err) {
     if (err.message !== 'Unauthorized') showToast('Failed to delete choli', 'error');

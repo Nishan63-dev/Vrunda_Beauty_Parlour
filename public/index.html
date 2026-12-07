@@ -664,6 +664,7 @@
             <button onclick="setCholiCategoryFilter('Navratri')" class="choli-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white border border-rose-100 text-slate-600 hover:text-rose-700 whitespace-nowrap transition" data-cat="Navratri">Navratri / Garba</button>
             <button onclick="setCholiCategoryFilter('Party Wear')" class="choli-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white border border-rose-100 text-slate-600 hover:text-rose-700 whitespace-nowrap transition" data-cat="Party Wear">Party Wear</button>
             <button onclick="setCholiCategoryFilter('available')" class="choli-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white border border-rose-100 text-slate-600 hover:text-rose-700 whitespace-nowrap transition" data-cat="available">Available</button>
+            <button onclick="setCholiCategoryFilter('reserved')" class="choli-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white border border-rose-100 text-slate-600 hover:text-rose-700 whitespace-nowrap transition" data-cat="reserved">Reserved</button>
             <button onclick="setCholiCategoryFilter('rented')" class="choli-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white border border-rose-100 text-slate-600 hover:text-rose-700 whitespace-nowrap transition" data-cat="rented">Rented</button>
           </div>
         </div>
@@ -920,10 +921,16 @@
               <p class="text-[11px] text-slate-400 italic">No cholis added yet. Tap "Choose Cholis" to include bridal outfits in this package.</p>
             </div>
 
+            <!-- CHOLI DATE-CLASH WARNING BANNER -->
+            <div id="bridalCholiConflictWarning" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-[11px] flex items-start gap-2">
+              <i class="fa-solid fa-triangle-exclamation text-rose-600 mt-0.5 shrink-0"></i>
+              <div id="bridalCholiConflictText" class="leading-snug"></div>
+            </div>
+
             <!-- AUTO-MARK AS RENTED TOGGLE -->
             <label id="bridalAutoRentRow" class="hidden flex items-center gap-2 pt-1.5 border-t border-slate-100 cursor-pointer text-[11px] text-slate-600">
               <input type="checkbox" id="bAutoRentCholis" checked class="rounded accent-rose-600">
-              <span>Auto-mark selected wardrobe cholis as <strong>Rented</strong> to this bride</span>
+              <span>Auto-mark as <strong>Rented</strong> if active today (future wedding dates are saved as <strong>Reserved</strong>)</span>
             </label>
           </div>
         </div>
@@ -989,6 +996,14 @@
           <label class="block font-semibold text-slate-600 mb-1">Notes / Preferences (Optional)</label>
           <textarea id="bNotes" rows="2" placeholder="e.g., Sensitive skin, needs hair wash..." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-rose-400"></textarea>
         </div>
+
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 cursor-pointer text-[11px] text-emerald-900">
+          <input type="checkbox" id="bSendBillAfterSave" class="rounded accent-emerald-600 shrink-0">
+          <span>
+            <i class="fa-brands fa-whatsapp text-emerald-600 mr-1 text-xs"></i>
+            Open <strong>WhatsApp Bill</strong> to send to customer after saving <span class="text-emerald-700/75">(Optional)</span>
+          </span>
+        </label>
 
         <div class="grid grid-cols-2 gap-2 pt-1">
           <button type="button" onclick="closeBookingModal()" class="py-3 rounded-xl border border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition active:scale-95">Cancel</button>
@@ -1131,7 +1146,11 @@
         </div>
         <div>
           <label class="block font-semibold text-slate-600 mb-1">Expected Return Date *</label>
-          <input type="date" id="rentReturnDate" required class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-rose-400">
+          <input type="date" id="rentReturnDate" required onchange="checkRentCholiModalConflict()" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-rose-400">
+        </div>
+        <div id="rentCholiConflictWarning" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-[11px] flex items-start gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-rose-600 mt-0.5 shrink-0"></i>
+          <div id="rentCholiConflictText" class="leading-snug"></div>
         </div>
         <div class="grid grid-cols-2 gap-2 pt-2">
           <button type="button" onclick="closeRentCholiModal()" class="py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition">Cancel</button>
@@ -1222,6 +1241,69 @@
           <span class="text-[10px] text-slate-400 font-normal">All recorded installments</span>
         </h4>
         <div id="paymentHistoryList" class="space-y-2 max-h-48 overflow-y-auto no-scrollbar"></div>
+      </div>
+
+      <button type="button" onclick="openBillFromPaymentModal()"
+        class="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
+        <i class="fa-brands fa-whatsapp text-emerald-600 text-sm"></i> Send Updated Bill on WhatsApp (Optional)
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOMER BILL & OPTIONAL WHATSAPP RECEIPT -->
+  <div id="billModal" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm hidden">
+    <div class="glass w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 md:p-6 pb-8 sm:pb-6 shadow-2xl border border-rose-100 max-h-[92vh] overflow-y-auto no-scrollbar space-y-3.5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 serif flex items-center gap-2">
+            <i class="fa-solid fa-file-invoice text-rose-600"></i> Customer Bill / Receipt
+          </h3>
+          <p class="text-[11px] text-slate-500 font-mono mt-0.5" id="billModalNumber">Invoice #VBP-0000</p>
+        </div>
+        <button type="button" onclick="closeBillModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+
+      <!-- OPTIONAL WHATSAPP RECIPIENT NUMBER -->
+      <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <label for="billRecipientPhone" class="font-bold text-emerald-900 flex items-center gap-1.5">
+            <i class="fa-brands fa-whatsapp text-emerald-600 text-sm"></i> Customer WhatsApp Number
+          </label>
+          <span class="text-[10px] font-semibold text-emerald-700">Optional</span>
+        </div>
+        <input type="tel" id="billRecipientPhone" oninput="updateBillWhatsappLink()" placeholder="Enter 10-digit mobile number"
+          class="w-full p-2.5 bg-white border border-emerald-200 rounded-xl font-mono font-semibold text-slate-800 focus:outline-none focus:border-emerald-500">
+        <label class="flex items-center gap-2 cursor-pointer text-[11px] text-emerald-900/90">
+          <input type="checkbox" id="billIncludePayments" checked onchange="updateBillWhatsappLink()" class="rounded accent-emerald-600">
+          <span>Include payment installment breakdown in bill</span>
+        </label>
+      </div>
+
+      <!-- VISUAL ITEMIZED RECEIPT PREVIEW -->
+      <div id="billPreviewContainer" class="bg-white rounded-2xl border border-rose-100 shadow-sm p-3.5 space-y-2.5 text-xs">
+        <p class="text-center text-slate-400 py-6">Loading bill...</p>
+      </div>
+
+      <!-- ACTIONS: SEND WHATSAPP (OPTIONAL), DOWNLOAD PDF, SHARE PDF, COPY TEXT -->
+      <div class="space-y-2 pt-1">
+        <a id="billWhatsappSendLink" href="#" target="_blank" rel="noopener"
+          class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/25 flex items-center justify-center gap-2 transition active:scale-[0.98]">
+          <i class="fa-brands fa-whatsapp text-base"></i> <span id="billWhatsappBtnLabel">Send Bill on WhatsApp</span>
+        </a>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="downloadCustomerBillPdf()"
+            class="py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
+            <i class="fa-solid fa-file-pdf"></i> Download PDF
+          </button>
+          <button type="button" onclick="copyCustomerBillText()"
+            class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
+            <i class="fa-regular fa-copy"></i> Copy Bill
+          </button>
+        </div>
+        <button type="button" id="billSharePdfBtn" onclick="shareCustomerBillPdf()"
+          class="hidden w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
+          <i class="fa-solid fa-share-nodes"></i> Share PDF File Directly
+        </button>
       </div>
     </div>
   </div>
