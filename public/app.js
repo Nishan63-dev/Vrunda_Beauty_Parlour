@@ -18,7 +18,9 @@ let editingServiceId = null;
 let editingAppointmentId = null;
 let currentBookingMode = 'single';
 let bridalSessions = [];
+let bridalCholis = [];
 
+let availableCholisOptions = [];
 let cholisListCache = [];
 let currentCholiFilter = 'all';
 let currentCholiPage = 1;
@@ -306,6 +308,7 @@ function initApp() {
   loadExpenses();
   loadAppointments();
   loadCholis();
+  loadCholiOptions();
   initReportPickers();
   loadCalendarSummary();
   loadCalendarDateOrders(selectedCalendarDate);
@@ -559,15 +562,20 @@ function generateOrderCardHtml(a) {
   const safePhone = escapeHtml(a.customer_phone);
   const waPhone = formatWhatsAppPhone(a.customer_phone);
 
+  const choliNamesSummary =
+    a.cholis && a.cholis.length > 0
+      ? ` (Cholis: ${a.cholis.map((ch) => ch.choli_name).join(', ')})`
+      : '';
+
   let waText = '';
   if (isCancelled) {
     waText = encodeURIComponent(`Hello ${a.customer_name}! Your appointment at ${parlourTitle} has been cancelled. Contact us if you need to reschedule.`);
   } else if (due <= 0 && totalAmt > 0) {
-    waText = encodeURIComponent(`Hello ${a.customer_name}! Your ${isBridal ? 'Bridal Package' : 'booking'} of ₹${totalAmt.toLocaleString('en-IN')} at ${parlourTitle} is confirmed & fully paid. Thank you!`);
+    waText = encodeURIComponent(`Hello ${a.customer_name}! Your ${isBridal ? 'Bridal Package' : 'booking'}${choliNamesSummary} of ₹${totalAmt.toLocaleString('en-IN')} at ${parlourTitle} is confirmed & fully paid. Thank you!`);
   } else if (paid > 0) {
-    waText = encodeURIComponent(`Hello ${a.customer_name}! Thank you for your advance payment of ₹${paid.toLocaleString('en-IN')} at ${parlourTitle}. Remaining balance is ₹${due.toLocaleString('en-IN')}. See you soon!`);
+    waText = encodeURIComponent(`Hello ${a.customer_name}! Thank you for your advance payment of ₹${paid.toLocaleString('en-IN')} at ${parlourTitle}${choliNamesSummary}. Remaining balance is ₹${due.toLocaleString('en-IN')}. See you soon!`);
   } else {
-    waText = encodeURIComponent(`Hello ${a.customer_name}! Your ${isBridal ? 'Bridal Package' : 'booking'} of ₹${totalAmt.toLocaleString('en-IN')} at ${parlourTitle} on ${a.appointment_date} is confirmed. See you soon!`);
+    waText = encodeURIComponent(`Hello ${a.customer_name}! Your ${isBridal ? 'Bridal Package' : 'booking'}${choliNamesSummary} of ₹${totalAmt.toLocaleString('en-IN')} at ${parlourTitle} on ${a.appointment_date} is confirmed. See you soon!`);
   }
 
   return `
@@ -581,6 +589,10 @@ function generateOrderCardHtml(a) {
           ${isBridal ? `
           <span class="bg-gradient-to-r from-pink-500 to-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-sm whitespace-nowrap">
             <i class="fa-solid fa-crown text-[9px]"></i> Bridal (${a.sessions && a.sessions.length > 0 ? a.sessions.length + ' Days' : 'Package'})
+          </span>` : ''}
+          ${a.cholis && a.cholis.length > 0 ? `
+          <span class="bg-amber-50 text-amber-800 border border-amber-200/90 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
+            <i class="fa-solid fa-person-dress text-[9px] text-rose-600"></i> ${a.cholis.length} ${a.cholis.length === 1 ? 'Choli' : 'Cholis'}
           </span>` : ''}
           ${paymentBadgeHtml}
           ${renderStatusBadge(a.status)}
@@ -633,6 +645,27 @@ function generateOrderCardHtml(a) {
               <div>${escapeHtml(sess.session_date)}</div>
               <div class="text-rose-700 font-bold">${escapeHtml(sess.session_time)}</div>
             </div>
+          </div>`
+          )
+          .join('')}
+      </div>
+    </div>` : ''}
+
+    ${a.cholis && a.cholis.length > 0 ? `
+    <div class="space-y-1.5 pt-1 border-t border-amber-100/80">
+      <p class="text-[10px] font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1">
+        <i class="fa-solid fa-person-dress text-rose-600"></i> Included Bridal Cholis (${a.cholis.length}):
+      </p>
+      <div class="space-y-1">
+        ${a.cholis
+          .map(
+            (ch) => `
+          <div class="bg-amber-50/70 border border-amber-200/70 rounded-xl px-2.5 py-1.5 text-xs flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <p class="font-bold text-slate-900 text-[11px] truncate">${escapeHtml(ch.choli_name)}</p>
+              ${ch.return_date ? `<p class="text-[10px] text-amber-800 font-semibold">Return: ${escapeHtml(ch.return_date)}</p>` : ''}
+            </div>
+            <span class="font-extrabold text-rose-700 text-[11px] shrink-0">₹${Number(ch.rent_price || 0).toLocaleString('en-IN')}</span>
           </div>`
           )
           .join('')}
@@ -868,6 +901,8 @@ function refreshAllOrderViews() {
   loadDashboard();
   loadReminders();
   loadStaff();
+  loadCholis();
+  loadCholiOptions();
   loadCalendarSummary();
   loadCalendarDateOrders(selectedCalendarDate);
 }
@@ -1604,11 +1639,15 @@ function setBookingMode(mode) {
     } else {
       renderBridalSessions();
     }
+    renderBridalCholiPickerOptions();
+    renderBridalSelectedCholis();
+    updateBridalBillBreakdown();
   } else {
     singleBtn.className = 'flex-1 py-2 rounded-xl text-center transition bg-white text-rose-700 shadow-sm';
     bridalBtn.className = 'flex-1 py-2 rounded-xl text-center transition text-slate-600 hover:text-rose-700';
     singleBox.classList.remove('hidden');
     bridalBox.classList.add('hidden');
+    document.getElementById('bridalBillBreakdown')?.classList.add('hidden');
     nameLabel.textContent = 'Customer Name *';
     document.getElementById('bDate').required = true;
     document.getElementById('bTime').required = true;
@@ -1683,15 +1722,248 @@ function toggleSessionServiceDropdown(idx) {
   if (el) el.classList.toggle('hidden');
 }
 
-function calcBridalTotal() {
-  let sum = 0;
+function getBridalSubtotals() {
+  let servicesSum = 0;
   bridalSessions.forEach((sess) => {
-    (sess.services || []).forEach((s) => (sum += Number(s.price) || 0));
+    (sess.services || []).forEach((s) => (servicesSum += Number(s.price) || 0));
   });
-  if (sum > 0 || !editingAppointmentId) {
-    document.getElementById('bTotal').value = sum;
+  let cholisSum = 0;
+  bridalCholis.forEach((ch) => {
+    cholisSum += Math.max(0, Number(ch.rent_price) || 0);
+  });
+  return { servicesSum, cholisSum, total: servicesSum + cholisSum };
+}
+
+function updateBridalBillBreakdown() {
+  const box = document.getElementById('bridalBillBreakdown');
+  if (!box) return;
+  if (currentBookingMode !== 'bridal') {
+    box.classList.add('hidden');
+    return;
+  }
+  const { servicesSum, cholisSum } = getBridalSubtotals();
+  if (servicesSum > 0 || cholisSum > 0) {
+    box.classList.remove('hidden');
+    const srvEl = document.getElementById('bridalServicesSubDisp');
+    const chEl = document.getElementById('bridalCholisSubDisp');
+    if (srvEl) srvEl.textContent = '₹' + servicesSum.toLocaleString('en-IN');
+    if (chEl) chEl.textContent = '₹' + cholisSum.toLocaleString('en-IN');
+  } else {
+    box.classList.add('hidden');
+  }
+}
+
+function calcBridalTotal(forceUpdate = false) {
+  const { total } = getBridalSubtotals();
+  updateBridalBillBreakdown();
+  if (forceUpdate || total > 0 || !editingAppointmentId) {
+    document.getElementById('bTotal').value = total;
   }
   updateAdvanceCalc();
+}
+
+async function loadCholiOptions() {
+  try {
+    const res = await apiFetch('/api/cholis?compact=1&limit=200');
+    const data = await res.json();
+    availableCholisOptions = Array.isArray(data) ? data : (data.items || []);
+    if (currentBookingMode === 'bridal') {
+      renderBridalCholiPickerOptions();
+    }
+  } catch (err) {
+    if (err.message !== 'Unauthorized') console.error('Failed to load choli options:', err);
+  }
+}
+
+function getDefaultBridalCholiReturnDate() {
+  const dates = bridalSessions
+    .map((s) => s.date)
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d || ''))
+    .sort();
+  const base = dates.length > 0 ? dates[dates.length - 1] : getLocalTodayStr();
+  return addDaysLocal(base, 1);
+}
+
+function toggleBridalCholiPicker() {
+  const el = document.getElementById('bridalCholiPickerDropdown');
+  if (!el) return;
+  el.classList.toggle('hidden');
+  if (!el.classList.contains('hidden')) {
+    renderBridalCholiPickerOptions();
+  }
+}
+
+function toggleBridalCustomCholiForm() {
+  const box = document.getElementById('bridalCustomCholiBox');
+  if (!box) return;
+  box.classList.toggle('hidden');
+  if (!box.classList.contains('hidden')) {
+    const retInput = document.getElementById('customBridalCholiReturn');
+    if (retInput && !retInput.value) retInput.value = getDefaultBridalCholiReturnDate();
+    document.getElementById('customBridalCholiName')?.focus();
+  }
+}
+
+function renderBridalCholiPickerOptions() {
+  const container = document.getElementById('bridalCholiPickerOptions');
+  if (!container) return;
+
+  const q = (document.getElementById('bridalCholiPickerSearch')?.value || '').trim().toLowerCase();
+  const filtered = availableCholisOptions.filter((item) => {
+    if (!q) return true;
+    return (
+      String(item.name || '').toLowerCase().includes(q) ||
+      String(item.category || '').toLowerCase().includes(q) ||
+      String(item.notes || '').toLowerCase().includes(q)
+    );
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<p class="text-[11px] text-slate-400 text-center py-3">No wardrobe cholis found. Use "+ Custom" above or add items in the Cholis tab.</p>`;
+    return;
+  }
+
+  const selectedIds = new Set(bridalCholis.filter((c) => c.choli_id).map((c) => Number(c.choli_id)));
+
+  container.innerHTML = filtered
+    .map((item) => {
+      const isChecked = selectedIds.has(Number(item.id));
+      const isAvail = item.status === 'available';
+      const rent = Number(item.rent_price || 0);
+      const deposit = Number(item.sale_price || 0);
+      return `
+      <label class="flex items-center justify-between gap-2 p-2 rounded-xl border ${isChecked ? 'bg-rose-50/90 border-rose-300' : 'bg-slate-50/70 border-slate-100 hover:bg-rose-50/40'} cursor-pointer text-[11px] transition">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleBridalCholi(${item.id})" class="rounded accent-rose-600 shrink-0">
+          <div class="min-w-0 flex-1">
+            <p class="${isChecked ? 'font-bold text-rose-950' : 'font-semibold text-slate-800'} truncate">${escapeHtml(item.name)}</p>
+            <div class="flex items-center gap-1.5 flex-wrap text-[10px]">
+              <span class="text-slate-500">${escapeHtml(item.category || 'Bridal')}</span>
+              <span class="${isAvail ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-amber-800 bg-amber-50 border-amber-200'} border px-1.5 rounded-full font-bold">
+                ${isAvail ? 'Available' : 'Rented' + (item.rented_to ? ': ' + escapeHtml(item.rented_to) : '')}
+              </span>
+              ${deposit > 0 ? `<span class="text-slate-400">Dep ₹${deposit.toLocaleString('en-IN')}</span>` : ''}
+            </div>
+          </div>
+        </div>
+        <span class="font-extrabold text-rose-700 shrink-0">₹${rent.toLocaleString('en-IN')}</span>
+      </label>`;
+    })
+    .join('');
+}
+
+function toggleBridalCholi(choliId) {
+  const cid = Number(choliId);
+  const existingIdx = bridalCholis.findIndex((c) => Number(c.choli_id) === cid);
+  if (existingIdx >= 0) {
+    bridalCholis.splice(existingIdx, 1);
+  } else {
+    const item = availableCholisOptions.find((c) => Number(c.id) === cid);
+    if (!item) return;
+    bridalCholis.push({
+      choli_id: item.id,
+      choli_name: item.name,
+      rent_price: Number(item.rent_price || 0),
+      deposit_amount: Number(item.sale_price || 0),
+      return_date: getDefaultBridalCholiReturnDate(),
+    });
+  }
+  renderBridalCholiPickerOptions();
+  renderBridalSelectedCholis();
+  calcBridalTotal(true);
+}
+
+function addCustomBridalCholi() {
+  const nameEl = document.getElementById('customBridalCholiName');
+  const rentEl = document.getElementById('customBridalCholiRent');
+  const retEl = document.getElementById('customBridalCholiReturn');
+  const name = (nameEl?.value || '').trim();
+  const rent = Math.max(0, Number(rentEl?.value || 0));
+  const returnDate = retEl?.value || getDefaultBridalCholiReturnDate();
+
+  if (!name) {
+    showToast('Please enter a choli name.', 'error');
+    return;
+  }
+
+  bridalCholis.push({
+    choli_id: null,
+    choli_name: name,
+    rent_price: rent,
+    deposit_amount: 0,
+    return_date: returnDate,
+  });
+
+  if (nameEl) nameEl.value = '';
+  if (rentEl) rentEl.value = '';
+  document.getElementById('bridalCustomCholiBox')?.classList.add('hidden');
+  renderBridalSelectedCholis();
+  calcBridalTotal(true);
+}
+
+function updateBridalCholiField(idx, field, val) {
+  if (!bridalCholis[idx]) return;
+  if (field === 'rent_price') {
+    bridalCholis[idx].rent_price = Math.max(0, Number(val) || 0);
+    calcBridalTotal(true);
+  } else {
+    bridalCholis[idx][field] = val;
+  }
+}
+
+function removeBridalCholi(idx) {
+  bridalCholis.splice(idx, 1);
+  renderBridalCholiPickerOptions();
+  renderBridalSelectedCholis();
+  calcBridalTotal(true);
+}
+
+function renderBridalSelectedCholis() {
+  const container = document.getElementById('bridalSelectedCholisContainer');
+  const badge = document.getElementById('bridalCholiCountBadge');
+  const autoRentRow = document.getElementById('bridalAutoRentRow');
+  if (badge) badge.textContent = String(bridalCholis.length);
+
+  const hasWardrobeCholi = bridalCholis.some((c) => Boolean(c.choli_id));
+  if (autoRentRow) {
+    autoRentRow.classList.toggle('hidden', !hasWardrobeCholi);
+  }
+
+  if (!container) return;
+  if (bridalCholis.length === 0) {
+    container.innerHTML = `<p class="text-[11px] text-slate-400 italic">No cholis added yet. Tap "Choose Cholis" to include bridal outfits in this package.</p>`;
+    return;
+  }
+
+  container.innerHTML = bridalCholis
+    .map(
+      (ch, idx) => `
+    <div class="bg-amber-50/60 border border-amber-200/80 rounded-xl p-2 space-y-1.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <i class="fa-solid fa-person-dress text-rose-600 text-[11px] shrink-0"></i>
+          <span class="font-bold text-slate-900 text-[11px] truncate">${escapeHtml(ch.choli_name)}</span>
+          ${ch.choli_id ? `<span class="text-[9px] font-bold bg-white border border-amber-200 text-amber-800 px-1.5 py-0.2 rounded-full shrink-0">Wardrobe</span>` : `<span class="text-[9px] font-bold bg-white border border-slate-200 text-slate-600 px-1.5 py-0.2 rounded-full shrink-0">Custom</span>`}
+        </div>
+        <button type="button" onclick="removeBridalCholi(${idx})" class="text-rose-500 hover:text-rose-700 text-xs p-0.5 shrink-0" title="Remove choli">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[9px] font-semibold text-slate-500 mb-0.5">Rent (₹)</label>
+          <input type="number" min="0" value="${Number(ch.rent_price || 0)}" onchange="updateBridalCholiField(${idx}, 'rent_price', this.value)"
+            class="w-full px-2 py-1 bg-white border border-amber-200 rounded-lg text-[11px] font-bold text-rose-700 focus:outline-none focus:border-rose-400">
+        </div>
+        <div>
+          <label class="block text-[9px] font-semibold text-slate-500 mb-0.5">Return Date</label>
+          <input type="date" value="${escapeAttr(ch.return_date || '')}" onchange="updateBridalCholiField(${idx}, 'return_date', this.value)"
+            class="w-full px-2 py-1 bg-white border border-amber-200 rounded-lg text-[11px] font-medium text-slate-700 focus:outline-none focus:border-rose-400">
+        </div>
+      </div>
+    </div>`
+    )
+    .join('');
 }
 
 function renderBridalSessions() {
@@ -1810,6 +2082,15 @@ function openBookingModal(prefilledDate, prefilledTime) {
   if (staffSel) staffSel.value = '';
 
   bridalSessions = [];
+  bridalCholis = [];
+  document.getElementById('bridalCholiPickerDropdown')?.classList.add('hidden');
+  document.getElementById('bridalCustomCholiBox')?.classList.add('hidden');
+  const choliSearchEl = document.getElementById('bridalCholiPickerSearch');
+  if (choliSearchEl) choliSearchEl.value = '';
+  const autoRentEl = document.getElementById('bAutoRentCholis');
+  if (autoRentEl) autoRentEl.checked = true;
+  loadCholiOptions();
+
   document.getElementById('bDate').value = prefilledDate || getLocalTodayStr();
   document.getElementById('bTime').value = prefilledTime || '11:00';
   document.getElementById('bTotal').value = 0;
@@ -1829,6 +2110,13 @@ function openEditBookingModal(apptId) {
   document.getElementById('customerSuggestBox').classList.add('hidden');
   document.getElementById('returningCustomerBadge').classList.add('hidden');
   document.getElementById('bookingConflictWarning')?.classList.add('hidden');
+  document.getElementById('bridalCholiPickerDropdown')?.classList.add('hidden');
+  document.getElementById('bridalCustomCholiBox')?.classList.add('hidden');
+  const choliSearchEl = document.getElementById('bridalCholiPickerSearch');
+  if (choliSearchEl) choliSearchEl.value = '';
+  const autoRentEl = document.getElementById('bAutoRentCholis');
+  if (autoRentEl) autoRentEl.checked = true;
+  loadCholiOptions();
 
   document.getElementById('bookingModalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square text-rose-600 mr-1.5"></i> Edit Appointment / Order';
   document.getElementById('saveBookingSubmitBtn').textContent = 'Save Changes';
@@ -1844,7 +2132,15 @@ function openEditBookingModal(apptId) {
   const staffSel = document.getElementById('bStaffId');
   if (staffSel) staffSel.value = appt.staff_id ? String(appt.staff_id) : '';
 
-  const isBridal = appt.is_bridal === 1 || (appt.sessions && appt.sessions.length > 0);
+  bridalCholis = (appt.cholis || []).map((ch) => ({
+    choli_id: ch.choli_id ? Number(ch.choli_id) : null,
+    choli_name: ch.choli_name || '',
+    rent_price: Number(ch.rent_price || 0),
+    deposit_amount: Number(ch.deposit_amount || 0),
+    return_date: ch.return_date || '',
+  }));
+
+  const isBridal = appt.is_bridal === 1 || (appt.sessions && appt.sessions.length > 0) || bridalCholis.length > 0;
   if (isBridal && appt.sessions && appt.sessions.length > 0) {
     bridalSessions = appt.sessions.map((s, idx) => {
       const names = String(s.services_list || '')
@@ -1864,8 +2160,25 @@ function openEditBookingModal(apptId) {
       };
     });
     setBookingMode('bridal');
+  } else if (isBridal) {
+    bridalSessions = [
+      {
+        id: Date.now(),
+        title: 'Day 1: Bridal Package',
+        date: appt.appointment_date || getLocalTodayStr(),
+        time: appt.appointment_time || '10:00',
+        services: (appt.services || []).map((s) => ({
+          id: s.service_id || null,
+          name: s.service_name,
+          price: Number(s.price || 0),
+        })),
+        rawServicesText: appt.services_list || '',
+      },
+    ];
+    setBookingMode('bridal');
   } else {
     bridalSessions = [];
+    bridalCholis = [];
     const existingNames = new Set(
       (appt.services || []).map((s) => String(s.service_name || '').trim().toLowerCase())
     );
@@ -1889,7 +2202,11 @@ function closeBookingModal() {
   document.getElementById('customerSuggestBox').classList.add('hidden');
   document.getElementById('returningCustomerBadge').classList.add('hidden');
   document.getElementById('bookingConflictWarning')?.classList.add('hidden');
+  document.getElementById('bridalCholiPickerDropdown')?.classList.add('hidden');
+  document.getElementById('bridalCustomCholiBox')?.classList.add('hidden');
+  document.getElementById('bridalBillBreakdown')?.classList.add('hidden');
   bridalSessions = [];
+  bridalCholis = [];
 }
 
 let isSavingBooking = false;
@@ -1968,6 +2285,17 @@ async function handleSaveBooking(e) {
     submitBtn.disabled = true;
     submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Saving...';
 
+    const cholisPayload = is_bridal
+      ? bridalCholis.map((ch) => ({
+          choli_id: ch.choli_id || null,
+          choli_name: ch.choli_name,
+          rent_price: Math.max(0, Number(ch.rent_price) || 0),
+          deposit_amount: Math.max(0, Number(ch.deposit_amount) || 0),
+          return_date: ch.return_date || '',
+        }))
+      : [];
+    const auto_rent_cholis = Boolean(document.getElementById('bAutoRentCholis')?.checked);
+
     let res;
     if (editingAppointmentId) {
       res = await apiFetch(`/api/appointments/${editingAppointmentId}`, {
@@ -1983,6 +2311,8 @@ async function handleSaveBooking(e) {
           staff_id,
           services: selectedServices,
           sessions: sessionsPayload || [],
+          cholis: cholisPayload,
+          auto_rent_cholis,
         }),
       });
     } else {
@@ -2007,6 +2337,8 @@ async function handleSaveBooking(e) {
           staff_id,
           services: selectedServices,
           sessions: sessionsPayload,
+          cholis: cholisPayload,
+          auto_rent_cholis,
         }),
       });
     }
@@ -2329,6 +2661,7 @@ async function handleSaveCholi(e) {
       showToast(editingCholiId ? 'Choli updated!' : 'Choli added to wardrobe!', 'success');
       closeCholiModal();
       loadCholis();
+      loadCholiOptions();
     } else {
       showToast(data.error || 'Failed to save choli', 'error');
     }

@@ -867,10 +867,73 @@
           <button type="button" onclick="addBridalSession()" class="w-full py-2.5 rounded-xl border border-dashed border-rose-300 text-rose-700 bg-rose-50/50 hover:bg-rose-100 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-[0.99]">
             <i class="fa-solid fa-plus text-[10px]"></i> Add Another Day / Session
           </button>
+
+          <!-- BRIDAL CHOLIS / WARDROBE SELECTION -->
+          <div class="bg-white rounded-2xl border border-amber-200/90 shadow-sm p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <i class="fa-solid fa-person-dress text-rose-600 text-xs"></i>
+                <span class="font-bold text-slate-900 text-xs">Bridal Cholis / Wardrobe</span>
+                <span id="bridalCholiCountBadge" class="bg-rose-100 text-rose-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">0</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="toggleBridalCustomCholiForm()" class="text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-1 rounded-lg transition active:scale-95">
+                  <i class="fa-solid fa-plus text-[9px]"></i> Custom
+                </button>
+                <button type="button" onclick="toggleBridalCholiPicker()" class="text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-lg transition active:scale-95">
+                  Choose Cholis ▼
+                </button>
+              </div>
+            </div>
+
+            <!-- PICKER FROM WARDROBE -->
+            <div id="bridalCholiPickerDropdown" class="hidden space-y-2 pt-2 border-t border-slate-100">
+              <input type="text" id="bridalCholiPickerSearch" oninput="renderBridalCholiPickerOptions()"
+                placeholder="Search wardrobe cholis by name or category..."
+                class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] focus:outline-none focus:border-rose-400">
+              <div id="bridalCholiPickerOptions" class="max-h-44 overflow-y-auto no-scrollbar space-y-1"></div>
+            </div>
+
+            <!-- QUICK CUSTOM CHOLI INLINE ADD -->
+            <div id="bridalCustomCholiBox" class="hidden p-2.5 bg-amber-50/60 border border-amber-200/80 rounded-xl space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold text-amber-900 uppercase">Add Custom / Unlisted Choli</span>
+                <button type="button" onclick="toggleBridalCustomCholiForm()" class="text-slate-400 hover:text-slate-600 text-xs"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input type="text" id="customBridalCholiName" placeholder="e.g. Red Bridal Lehenga Choli"
+                  class="w-full p-2 bg-white border border-amber-200 rounded-xl text-[11px] focus:outline-none focus:border-rose-400">
+                <input type="number" id="customBridalCholiRent" min="0" placeholder="Rent ₹ (e.g. 3000)"
+                  class="w-full p-2 bg-white border border-amber-200 rounded-xl text-[11px] focus:outline-none focus:border-rose-400">
+              </div>
+              <div class="flex items-center gap-2">
+                <input type="date" id="customBridalCholiReturn"
+                  class="flex-1 p-2 bg-white border border-amber-200 rounded-xl text-[11px] focus:outline-none focus:border-rose-400">
+                <button type="button" onclick="addCustomBridalCholi()" class="px-3 py-2 rounded-xl rose-gradient text-white font-bold text-[11px] shrink-0 active:scale-95 transition">
+                  + Add Choli
+                </button>
+              </div>
+            </div>
+
+            <!-- SELECTED CHOLIS LIST -->
+            <div id="bridalSelectedCholisContainer" class="space-y-1.5">
+              <p class="text-[11px] text-slate-400 italic">No cholis added yet. Tap "Choose Cholis" to include bridal outfits in this package.</p>
+            </div>
+
+            <!-- AUTO-MARK AS RENTED TOGGLE -->
+            <label id="bridalAutoRentRow" class="hidden flex items-center gap-2 pt-1.5 border-t border-slate-100 cursor-pointer text-[11px] text-slate-600">
+              <input type="checkbox" id="bAutoRentCholis" checked class="rounded accent-rose-600">
+              <span>Auto-mark selected wardrobe cholis as <strong>Rented</strong> to this bride</span>
+            </label>
+          </div>
         </div>
 
         <!-- TOTAL AMOUNT & PAYMENT OPTIONS -->
         <div class="space-y-3 p-3.5 bg-rose-50/50 rounded-2xl border border-rose-100">
+          <div id="bridalBillBreakdown" class="hidden flex items-center justify-between text-[11px] bg-white px-2.5 py-1.5 rounded-xl border border-rose-200/70 text-slate-600">
+            <span>Services: <strong id="bridalServicesSubDisp" class="text-slate-800">₹0</strong></span>
+            <span>Cholis: <strong id="bridalCholisSubDisp" class="text-rose-700">₹0</strong></span>
+          </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Total Bill (₹) *</label>

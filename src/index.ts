@@ -308,6 +308,9 @@ async function mergeDuplicateOrdersInDb(db: D1Database): Promise<{ mergedGroups:
 
       for (const dup of duplicates) {
         await db.prepare('UPDATE appointment_sessions SET appointment_id = ? WHERE appointment_id = ?').bind(primary.id, dup.id).run();
+        try {
+          await db.prepare('UPDATE appointment_cholis SET appointment_id = ? WHERE appointment_id = ?').bind(primary.id, dup.id).run();
+        } catch {}
       }
 
       const allApptIds = [primary.id, ...dupIds];
@@ -360,6 +363,9 @@ async function mergeDuplicateOrdersInDb(db: D1Database): Promise<{ mergedGroups:
         await db.prepare('DELETE FROM payments WHERE appointment_id = ?').bind(dup.id).run();
         await db.prepare('DELETE FROM appointment_services WHERE appointment_id = ?').bind(dup.id).run();
         await db.prepare('DELETE FROM appointment_sessions WHERE appointment_id = ?').bind(dup.id).run();
+        try {
+          await db.prepare('DELETE FROM appointment_cholis WHERE appointment_id = ?').bind(dup.id).run();
+        } catch {}
         await db.prepare('DELETE FROM appointments WHERE id = ?').bind(dup.id).run();
         removedCount++;
       }
@@ -458,6 +464,20 @@ async function ensureDbInitialized(db: D1Database) {
         )
       `)
       .run();
+    await db
+      .prepare(`
+        CREATE TABLE IF NOT EXISTS appointment_cholis (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          appointment_id INTEGER NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+          choli_id INTEGER,
+          choli_name TEXT NOT NULL,
+          rent_price REAL NOT NULL DEFAULT 0,
+          deposit_amount REAL NOT NULL DEFAULT 0,
+          return_date TEXT DEFAULT '',
+          created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+      `)
+      .run();
 
     // Column migrations for existing DBs (must run before creating indexes on new columns)
     const migrations = [
@@ -486,6 +506,8 @@ async function ensureDbInitialized(db: D1Database) {
       'CREATE UNIQUE INDEX IF NOT EXISTS idx_services_active_name ON services(name) WHERE is_active = 1',
       'CREATE INDEX IF NOT EXISTS idx_sessions_date ON appointment_sessions(session_date)',
       'CREATE INDEX IF NOT EXISTS idx_sessions_appt ON appointment_sessions(appointment_id)',
+      'CREATE INDEX IF NOT EXISTS idx_appointment_cholis_appt ON appointment_cholis(appointment_id)',
+      'CREATE INDEX IF NOT EXISTS idx_appointment_cholis_choli ON appointment_cholis(choli_id)',
       'CREATE INDEX IF NOT EXISTS idx_cholis_category ON cholis(category)',
       'CREATE INDEX IF NOT EXISTS idx_cholis_status ON cholis(status)',
       'CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date)',
@@ -582,14 +604,114 @@ async function hydrateAppointments(db: D1Database, rows: any[]): Promise<any[]> 
       servicesMap[s.appointment_id].push(s);
     }
 
+    const { results: allCholis } = await db
+      .prepare(`SELECT * FROM appointment_cholis WHERE appointment_id IN (${placeholders}) ORDER BY id ASC`)
+      .bind(...ids)
+      .all();
+    const cholisMap: Record<number, any[]> = {};
+    for (const ch of (allCholis || []) as any[]) {
+      if (!cholisMap[ch.appointment_id]) cholisMap[ch.appointment_id] = [];
+      cholisMap[ch.appointment_id].push(ch);
+    }
+
     for (const r of rows) {
       r.sessions = sessionsMap[r.id] || [];
       r.services = servicesMap[r.id] || [];
+      r.cholis = cholisMap[r.id] || [];
     }
   } catch (err) {
     console.error('Failed to hydrate appointments:', err);
   }
   return rows;
+}
+
+type AppointmentCholiInput = {
+  choli_id?: number | null;
+  choli_name: string;
+  rent_price?: number;
+  deposit_amount?: number;
+  return_date?: string;
+};
+
+async function releaseWardrobeCholisForBride(
+  db: D1Database,
+  choliIds: number[],
+  customerName: string,
+  customerPhone: string
+) {
+  if (!choliIds.length) return;
+  const targetPhone = normalizePhoneDigits(customerPhone);
+  const targetName = customerName.trim().toLowerCase();
+
+  for (const choliId of choliIds) {
+    if (!Number.isInteger(choliId) || choliId <= 0) continue;
+    const row = await db
+      .prepare('SELECT id, status, rented_to, rented_phone FROM cholis WHERE id = ?')
+      .bind(choliId)
+      .first<{ id: number; status: string; rented_to: string; rented_phone: string }>();
+    if (!row || row.status !== 'rented') continue;
+
+    const rowPhone = normalizePhoneDigits(row.rented_phone || '');
+    const rowName = String(row.rented_to || '').trim().toLowerCase();
+    const matchesBride =
+      (targetPhone && rowPhone && rowPhone === targetPhone) ||
+      (targetName && rowName && rowName === targetName);
+    if (matchesBride) {
+      await db
+        .prepare("UPDATE cholis SET status = 'available', rented_to = '', rented_phone = '', return_date = '' WHERE id = ?")
+        .bind(choliId)
+        .run();
+    }
+  }
+}
+
+async function saveAppointmentCholis(
+  db: D1Database,
+  appointmentId: number,
+  cholis: AppointmentCholiInput[],
+  customerName: string,
+  customerPhone: string,
+  autoRent: boolean,
+  apptStatus: string,
+  defaultReturnDate: string
+) {
+  const seen = new Set<string>();
+  const shouldMarkRented = autoRent && apptStatus !== 'cancelled' && apptStatus !== 'completed';
+
+  for (const item of cholis) {
+    if (!item) continue;
+    const rawId = item.choli_id !== undefined && item.choli_id !== null ? Number(item.choli_id) : null;
+    const choliId = rawId && Number.isInteger(rawId) && rawId > 0 ? rawId : null;
+    const name = String(item.choli_name || '').trim();
+    if (!name) continue;
+
+    const dedupeKey = choliId ? `id_${choliId}` : `name_${name.toLowerCase()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const rentPrice = Math.max(0, Number(item.rent_price) || 0);
+    const depositAmount = Math.max(0, Number(item.deposit_amount) || 0);
+    const returnDate = isValidDateStr(item.return_date)
+      ? item.return_date
+      : isValidDateStr(defaultReturnDate)
+      ? defaultReturnDate
+      : '';
+
+    await db
+      .prepare(`
+        INSERT INTO appointment_cholis (appointment_id, choli_id, choli_name, rent_price, deposit_amount, return_date)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `)
+      .bind(appointmentId, choliId, name, rentPrice, depositAmount, returnDate)
+      .run();
+
+    if (shouldMarkRented && choliId) {
+      await db
+        .prepare("UPDATE cholis SET status = 'rented', rented_to = ?, rented_phone = ?, return_date = ? WHERE id = ?")
+        .bind(customerName, customerPhone, returnDate, choliId)
+        .run();
+    }
+  }
 }
 
 // ─────────────────────────────────────────────
@@ -1116,6 +1238,8 @@ app.post('/api/appointments', async (c) => {
       session_time: string;
       services_list?: string;
     }[];
+    cholis?: AppointmentCholiInput[];
+    auto_rent_cholis?: boolean;
   }>();
 
   const customerName = String(data.customer_name || '').trim();
@@ -1251,6 +1375,25 @@ app.post('/api/appointments', async (c) => {
     }
   }
 
+  if (data.cholis && Array.isArray(data.cholis) && data.cholis.length > 0 && appointmentId) {
+    const validSessionDates = (data.sessions || [])
+      .map((s) => s.session_date)
+      .filter((d) => isValidDateStr(d))
+      .sort();
+    const lastDate = validSessionDates.length > 0 ? validSessionDates[validSessionDates.length - 1] : data.appointment_date;
+    const defaultReturnDate = addDaysToDateStr(lastDate, 1);
+    await saveAppointmentCholis(
+      db,
+      appointmentId,
+      data.cholis,
+      customerName,
+      customerPhone,
+      data.auto_rent_cholis !== false,
+      status,
+      defaultReturnDate
+    );
+  }
+
   if (appointmentId && paid_amount > 0) {
     const rawMethod = (data.payment_method || 'cash').toLowerCase();
     const pMethod = VALID_PAYMENT_METHODS.has(rawMethod) ? rawMethod : 'cash';
@@ -1285,9 +1428,9 @@ app.put('/api/appointments/:id', async (c) => {
     const db = c.env.DB;
 
     const existing = await db
-      .prepare('SELECT id, paid_amount, status FROM appointments WHERE id = ?')
+      .prepare('SELECT id, customer_name, customer_phone, paid_amount, status FROM appointments WHERE id = ?')
       .bind(id)
-      .first<{ id: number; paid_amount: number; status: string }>();
+      .first<{ id: number; customer_name: string; customer_phone: string; paid_amount: number; status: string }>();
     if (!existing) return c.json({ error: 'Appointment not found' }, 404);
 
     const data = await c.req.json<{
@@ -1306,6 +1449,8 @@ app.put('/api/appointments/:id', async (c) => {
         session_time: string;
         services_list?: string;
       }[];
+      cholis?: AppointmentCholiInput[];
+      auto_rent_cholis?: boolean;
     }>();
 
     const customerName = String(data.customer_name || '').trim();
@@ -1399,6 +1544,43 @@ app.put('/api/appointments/:id', async (c) => {
             )
             .run();
         }
+      }
+    }
+
+    // Replace bridal cholis if provided
+    if (data.cholis !== undefined) {
+      const { results: prevCholis } = await db
+        .prepare('SELECT choli_id FROM appointment_cholis WHERE appointment_id = ? AND choli_id IS NOT NULL')
+        .bind(id)
+        .all();
+      const prevIds = (prevCholis || []).map((r: any) => Number(r.choli_id)).filter((n) => Number.isInteger(n) && n > 0);
+      const nextList = Array.isArray(data.cholis) ? data.cholis : [];
+      const nextIds = new Set(
+        nextList.map((ch) => Number(ch?.choli_id)).filter((n) => Number.isInteger(n) && n > 0)
+      );
+      const removedIds = prevIds.filter((cid) => !nextIds.has(cid));
+      if (removedIds.length > 0) {
+        await releaseWardrobeCholisForBride(db, removedIds, existing.customer_name, existing.customer_phone);
+      }
+
+      await db.prepare('DELETE FROM appointment_cholis WHERE appointment_id = ?').bind(id).run();
+      if (nextList.length > 0) {
+        const validSessionDates = (data.sessions || [])
+          .map((s) => s.session_date)
+          .filter((d) => isValidDateStr(d))
+          .sort();
+        const lastDate = validSessionDates.length > 0 ? validSessionDates[validSessionDates.length - 1] : data.appointment_date;
+        const defaultReturnDate = addDaysToDateStr(lastDate, 1);
+        await saveAppointmentCholis(
+          db,
+          id,
+          nextList,
+          customerName,
+          customerPhone,
+          data.auto_rent_cholis !== false,
+          existing.status,
+          defaultReturnDate
+        );
       }
     }
 
@@ -1583,6 +1765,23 @@ app.patch('/api/appointments/:id', async (c) => {
     params.push(id);
 
     await db.prepare(`UPDATE appointments SET ${updates.join(', ')} WHERE id = ?`).bind(...params).run();
+
+    if (data.status === 'cancelled') {
+      const apptRow = await db
+        .prepare('SELECT customer_name, customer_phone FROM appointments WHERE id = ?')
+        .bind(id)
+        .first<{ customer_name: string; customer_phone: string }>();
+      if (apptRow) {
+        const { results: linked } = await db
+          .prepare('SELECT choli_id FROM appointment_cholis WHERE appointment_id = ? AND choli_id IS NOT NULL')
+          .bind(id)
+          .all();
+        const linkedIds = (linked || []).map((r: any) => Number(r.choli_id)).filter((n) => Number.isInteger(n) && n > 0);
+        if (linkedIds.length > 0) {
+          await releaseWardrobeCholisForBride(db, linkedIds, apptRow.customer_name, apptRow.customer_phone);
+        }
+      }
+    }
     return c.json({ success: true });
   } catch {
     return c.json({ error: 'Failed to update appointment' }, 500);
@@ -1594,9 +1793,24 @@ app.delete('/api/appointments/:id', async (c) => {
     const id = Number(c.req.param('id'));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'Invalid ID' }, 400);
     const db = c.env.DB;
+    const apptRow = await db
+      .prepare('SELECT customer_name, customer_phone FROM appointments WHERE id = ?')
+      .bind(id)
+      .first<{ customer_name: string; customer_phone: string }>();
+    if (apptRow) {
+      const { results: linked } = await db
+        .prepare('SELECT choli_id FROM appointment_cholis WHERE appointment_id = ? AND choli_id IS NOT NULL')
+        .bind(id)
+        .all();
+      const linkedIds = (linked || []).map((r: any) => Number(r.choli_id)).filter((n) => Number.isInteger(n) && n > 0);
+      if (linkedIds.length > 0) {
+        await releaseWardrobeCholisForBride(db, linkedIds, apptRow.customer_name, apptRow.customer_phone);
+      }
+    }
     await db.prepare('DELETE FROM payments WHERE appointment_id = ?').bind(id).run();
     await db.prepare('DELETE FROM appointment_services WHERE appointment_id = ?').bind(id).run();
     await db.prepare('DELETE FROM appointment_sessions WHERE appointment_id = ?').bind(id).run();
+    await db.prepare('DELETE FROM appointment_cholis WHERE appointment_id = ?').bind(id).run();
     await db.prepare('DELETE FROM appointments WHERE id = ?').bind(id).run();
     return c.json({ success: true });
   } catch {
@@ -1843,8 +2057,10 @@ app.get('/api/cholis', async (c) => {
     const category = c.req.query('category');
     const status = c.req.query('status');
     const search = (c.req.query('search') || '').trim();
+    const compact = c.req.query('compact') === '1';
     const page = Math.max(1, Number(c.req.query('page')) || 1);
-    const limit = Math.min(48, Math.max(1, Number(c.req.query('limit')) || 12));
+    const maxLimit = compact ? 200 : 48;
+    const limit = Math.min(maxLimit, Math.max(1, Number(c.req.query('limit')) || (compact ? 200 : 12)));
     const offset = (page - 1) * limit;
 
     let where = 'WHERE 1=1';
@@ -1865,8 +2081,12 @@ app.get('/api/cholis', async (c) => {
     const countRow = await db.prepare(`SELECT COUNT(*) as total FROM cholis ${where}`).bind(...params).first<{ total: number }>();
     const total = Number(countRow?.total ?? 0);
 
+    const cols = compact
+      ? 'id, name, category, rent_price, sale_price, status, notes, rented_to, rented_phone, return_date, created_at'
+      : '*';
+
     const { results } = await db
-      .prepare(`SELECT * FROM cholis ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
+      .prepare(`SELECT ${cols} FROM cholis ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
       .bind(...params, limit, offset)
       .all();
 
@@ -2690,18 +2910,29 @@ const SAFE_SETTING_KEYS = new Set(['parlour_name', 'parlour_phone', 'currency'])
 app.get('/api/backup', async (c) => {
   try {
     const db = c.env.DB;
-    const [settingsRes, servicesRes, staffRes, apptsRes, apptSrvRes, paymentsRes, sessionsRes, cholisRes, expensesRes] =
-      await Promise.all([
-        db.prepare('SELECT "key", "value" FROM settings').all(),
-        db.prepare('SELECT * FROM services ORDER BY id ASC').all(),
-        db.prepare('SELECT * FROM staff ORDER BY id ASC').all(),
-        db.prepare('SELECT * FROM appointments ORDER BY id ASC').all(),
-        db.prepare('SELECT * FROM appointment_services ORDER BY id ASC').all(),
-        db.prepare('SELECT * FROM payments ORDER BY id ASC').all(),
-        db.prepare('SELECT * FROM appointment_sessions ORDER BY id ASC').all(),
-        db.prepare('SELECT * FROM cholis ORDER BY id ASC').all(),
-        db.prepare('SELECT * FROM expenses ORDER BY id ASC').all(),
-      ]);
+    const [
+      settingsRes,
+      servicesRes,
+      staffRes,
+      apptsRes,
+      apptSrvRes,
+      paymentsRes,
+      sessionsRes,
+      apptCholisRes,
+      cholisRes,
+      expensesRes,
+    ] = await Promise.all([
+      db.prepare('SELECT "key", "value" FROM settings').all(),
+      db.prepare('SELECT * FROM services ORDER BY id ASC').all(),
+      db.prepare('SELECT * FROM staff ORDER BY id ASC').all(),
+      db.prepare('SELECT * FROM appointments ORDER BY id ASC').all(),
+      db.prepare('SELECT * FROM appointment_services ORDER BY id ASC').all(),
+      db.prepare('SELECT * FROM payments ORDER BY id ASC').all(),
+      db.prepare('SELECT * FROM appointment_sessions ORDER BY id ASC').all(),
+      db.prepare('SELECT * FROM appointment_cholis ORDER BY id ASC').all(),
+      db.prepare('SELECT * FROM cholis ORDER BY id ASC').all(),
+      db.prepare('SELECT * FROM expenses ORDER BY id ASC').all(),
+    ]);
 
     // Never export passcode or passcode_hash in backups
     const safeSettings = ((settingsRes.results || []) as any[]).filter((s) => SAFE_SETTING_KEYS.has(s.key));
@@ -2717,6 +2948,7 @@ app.get('/api/backup', async (c) => {
         appointment_services: apptSrvRes.results || [],
         payments: paymentsRes.results || [],
         appointment_sessions: sessionsRes.results || [],
+        appointment_cholis: apptCholisRes.results || [],
         cholis: cholisRes.results || [],
         expenses: expensesRes.results || [],
       },
@@ -2755,6 +2987,7 @@ app.post('/api/restore', async (c) => {
     const appointmentServices = asArray(payload.appointment_services);
     const payments = asArray(payload.payments);
     const appointmentSessions = asArray(payload.appointment_sessions);
+    const appointmentCholis = asArray(payload.appointment_cholis);
     const cholis = asArray(payload.cholis);
     const expenses = asArray(payload.expenses);
 
@@ -2769,6 +3002,7 @@ app.post('/api/restore', async (c) => {
     await db.prepare('DELETE FROM payments').run();
     await db.prepare('DELETE FROM appointment_services').run();
     await db.prepare('DELETE FROM appointment_sessions').run();
+    await db.prepare('DELETE FROM appointment_cholis').run();
     await db.prepare('DELETE FROM appointments').run();
     await db.prepare('DELETE FROM services').run();
     await db.prepare('DELETE FROM staff').run();
@@ -2895,11 +3129,13 @@ app.post('/api/restore', async (c) => {
     for (const ch of cholis) {
       if (!ch || !ch.name) continue;
       const st = VALID_CHOLI_STATUSES.has(ch.status) ? ch.status : 'available';
+      const chId = Number.isInteger(Number(ch.id)) ? Number(ch.id) : null;
       await db
         .prepare(
-          'INSERT INTO cholis (name, category, rent_price, sale_price, photo_data, status, notes, rented_to, rented_phone, return_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          'INSERT INTO cholis (id, name, category, rent_price, sale_price, photo_data, status, notes, rented_to, rented_phone, return_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )
         .bind(
+          chId,
           String(ch.name).trim(),
           String(ch.category || 'Bridal').trim(),
           Math.max(0, Number(ch.rent_price) || 0),
@@ -2911,6 +3147,25 @@ app.post('/api/restore', async (c) => {
           String(ch.rented_phone || ''),
           isValidDateStr(ch.return_date) ? ch.return_date : '',
           String(ch.created_at || getIstTimestamp())
+        )
+        .run();
+    }
+
+    for (const ac of appointmentCholis) {
+      const apptId = Number(ac?.appointment_id);
+      if (!ac || !validApptIds.has(apptId) || !ac.choli_name) continue;
+      await db
+        .prepare(
+          'INSERT INTO appointment_cholis (appointment_id, choli_id, choli_name, rent_price, deposit_amount, return_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        )
+        .bind(
+          apptId,
+          ac.choli_id ? Number(ac.choli_id) : null,
+          String(ac.choli_name).trim(),
+          Math.max(0, Number(ac.rent_price) || 0),
+          Math.max(0, Number(ac.deposit_amount) || 0),
+          isValidDateStr(ac.return_date) ? ac.return_date : '',
+          String(ac.created_at || getIstTimestamp())
         )
         .run();
     }

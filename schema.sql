@@ -99,6 +99,17 @@ CREATE TABLE IF NOT EXISTS staff (
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS appointment_cholis (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    appointment_id INTEGER NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+    choli_id INTEGER,
+    choli_name TEXT NOT NULL,
+    rent_price REAL NOT NULL DEFAULT 0,
+    deposit_amount REAL NOT NULL DEFAULT 0,
+    return_date TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(appointment_date);
 CREATE INDEX IF NOT EXISTS idx_appointments_status ON appointments(status);
@@ -109,6 +120,8 @@ CREATE INDEX IF NOT EXISTS idx_payments_appt ON payments(appointment_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_services_active_name ON services(name) WHERE is_active = 1;
 CREATE INDEX IF NOT EXISTS idx_sessions_date ON appointment_sessions(session_date);
 CREATE INDEX IF NOT EXISTS idx_sessions_appt ON appointment_sessions(appointment_id);
+CREATE INDEX IF NOT EXISTS idx_appointment_cholis_appt ON appointment_cholis(appointment_id);
+CREATE INDEX IF NOT EXISTS idx_appointment_cholis_choli ON appointment_cholis(choli_id);
 CREATE INDEX IF NOT EXISTS idx_cholis_category ON cholis(category);
 CREATE INDEX IF NOT EXISTS idx_cholis_status ON cholis(status);
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
