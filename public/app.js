@@ -99,9 +99,9 @@ function showToast(message, type = 'success') {
   const container = document.getElementById('toastContainer');
   if (!container) return;
   const styles = {
-    success: 'bg-emerald-700 text-white',
-    error: 'bg-rose-700 text-white',
-    info: 'bg-slate-800 text-white',
+    success: 'bg-emerald-800 text-white',
+    error: 'bg-[#9F1239] text-white',
+    info: 'bg-[#1C1917] text-white',
   };
   const icons = {
     success: 'fa-circle-check',
@@ -109,7 +109,7 @@ function showToast(message, type = 'success') {
     info: 'fa-circle-info',
   };
   const toast = document.createElement('div');
-  toast.className = `toast-anim pointer-events-auto px-4 py-2.5 rounded-2xl shadow-xl text-xs font-semibold flex items-center gap-2 ${styles[type] || styles.info}`;
+  toast.className = `toast-anim pointer-events-auto px-4 py-3 rounded-xl shadow-xl text-xs font-medium flex items-center gap-2.5 ${styles[type] || styles.info}`;
   toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
   container.appendChild(toast);
   setTimeout(() => {
@@ -188,6 +188,8 @@ window.addEventListener('DOMContentLoaded', async () => {
       parlourTitle = profile.parlourName;
       document.getElementById('lockParlourTitle').textContent = parlourTitle;
       document.getElementById('headerParlourName').textContent = parlourTitle;
+      const sideTitle = document.getElementById('sidebarParlourName');
+      if (sideTitle) sideTitle.textContent = parlourTitle;
     }
 
     authNeedsSetup = Boolean(status?.needsSetup);
@@ -317,19 +319,50 @@ function initApp() {
 // ─────────────────────────────────────────────
 // TAB NAVIGATION
 // ─────────────────────────────────────────────
+function openMobileMoreSheet() {
+  const sheet = document.getElementById('mobileMoreSheet');
+  if (sheet) sheet.classList.remove('hidden');
+}
+
+function closeMobileMoreSheet() {
+  const sheet = document.getElementById('mobileMoreSheet');
+  if (sheet) sheet.classList.add('hidden');
+}
+
+function selectMobileMoreTab(tabId) {
+  closeMobileMoreSheet();
+  switchTab(tabId);
+}
+
+const WORKSPACE_TAB_TITLES = {
+  dashboard: 'Dashboard',
+  appointments: 'Orders & Calendar',
+  cholis: 'Choli Wardrobe',
+  finance: 'Expenses & Staff',
+  reports: 'Reports & PDF',
+  services: 'Services Menu',
+  settings: 'Settings',
+};
+
 function switchTab(tabId) {
-  ['dashboard', 'appointments', 'cholis', 'finance', 'reports', 'services', 'settings'].forEach((t) => {
+  const allTabs = ['dashboard', 'appointments', 'cholis', 'finance', 'reports', 'services', 'settings'];
+  allTabs.forEach((t) => {
     const el = document.getElementById('tab-' + t);
     if (el) el.classList.add('hidden');
+
     const btn = document.getElementById('tabBtn-' + t);
     if (btn) {
-      btn.classList.remove('bg-white', 'text-rose-700', 'shadow-sm');
-      btn.classList.add('text-slate-600');
+      btn.classList.remove('bg-[#FDF2F4]', 'text-[#9F1239]', 'font-semibold');
+      btn.classList.add('text-[#6B645E]', 'font-medium');
     }
+
     const mobBtn = document.getElementById('mobNav-' + t);
-    if (mobBtn) {
-      mobBtn.classList.remove('text-rose-600', 'font-bold');
-      mobBtn.classList.add('text-slate-400', 'font-medium');
+    if (mobBtn && ['dashboard', 'appointments', 'cholis'].includes(t)) {
+      mobBtn.classList.remove('text-[#9F1239]', 'font-semibold');
+      mobBtn.classList.add('text-[#6B645E]', 'font-medium');
+    } else if (mobBtn) {
+      mobBtn.classList.remove('border-[#9F1239]', 'bg-[#FDF2F4]');
+      mobBtn.classList.add('border-[#E8E2DC]', 'bg-[#FAF8F6]');
     }
   });
 
@@ -338,34 +371,44 @@ function switchTab(tabId) {
 
   const activeBtn = document.getElementById('tabBtn-' + tabId);
   if (activeBtn) {
-    activeBtn.classList.add('bg-white', 'text-rose-700', 'shadow-sm');
-    activeBtn.classList.remove('text-slate-600');
+    activeBtn.classList.add('bg-[#FDF2F4]', 'text-[#9F1239]', 'font-semibold');
+    activeBtn.classList.remove('text-[#6B645E]', 'font-medium');
   }
+
+  const mobMoreBtn = document.getElementById('mobNav-more');
+  const isMoreTab = ['finance', 'reports', 'services', 'settings'].includes(tabId);
+  if (mobMoreBtn) {
+    if (isMoreTab) {
+      mobMoreBtn.classList.add('text-[#9F1239]', 'font-semibold');
+      mobMoreBtn.classList.remove('text-[#6B645E]', 'font-medium');
+    } else {
+      mobMoreBtn.classList.remove('text-[#9F1239]', 'font-semibold');
+      mobMoreBtn.classList.add('text-[#6B645E]', 'font-medium');
+    }
+  }
+
   const activeMobBtn = document.getElementById('mobNav-' + tabId);
-  if (activeMobBtn) {
-    activeMobBtn.classList.add('text-rose-600', 'font-bold');
-    activeMobBtn.classList.remove('text-slate-400', 'font-medium');
+  if (activeMobBtn && ['dashboard', 'appointments', 'cholis'].includes(tabId)) {
+    activeMobBtn.classList.add('text-[#9F1239]', 'font-semibold');
+    activeMobBtn.classList.remove('text-[#6B645E]', 'font-medium');
+  } else if (activeMobBtn) {
+    activeMobBtn.classList.add('border-[#9F1239]', 'bg-[#FDF2F4]');
+    activeMobBtn.classList.remove('border-[#E8E2DC]', 'bg-[#FAF8F6]');
+  }
+
+  const pageTitleEl = document.getElementById('workspacePageTitle');
+  if (pageTitleEl) {
+    pageTitleEl.textContent = WORKSPACE_TAB_TITLES[tabId] || 'Dashboard';
   }
 
   const headerRepBtn = document.getElementById('headerReportsBtn');
   if (headerRepBtn) {
     if (tabId === 'reports') {
-      headerRepBtn.classList.add('bg-rose-600', 'text-white', 'border-rose-600');
-      headerRepBtn.classList.remove('bg-white', 'text-rose-700', 'border-rose-200');
+      headerRepBtn.classList.add('bg-[#FDF2F4]', 'text-[#9F1239]', 'border-[#F9C9D3]');
+      headerRepBtn.classList.remove('bg-white', 'text-[#1A1715]', 'border-[#E8E2DC]');
     } else {
-      headerRepBtn.classList.remove('bg-rose-600', 'text-white', 'border-rose-600');
-      headerRepBtn.classList.add('bg-white', 'text-rose-700', 'border-rose-200');
-    }
-  }
-
-  const headerFinBtn = document.getElementById('headerFinanceBtn');
-  if (headerFinBtn) {
-    if (tabId === 'finance') {
-      headerFinBtn.classList.add('bg-rose-600', 'text-white', 'border-rose-600');
-      headerFinBtn.classList.remove('bg-white', 'text-rose-700', 'border-rose-200');
-    } else {
-      headerFinBtn.classList.remove('bg-rose-600', 'text-white', 'border-rose-600');
-      headerFinBtn.classList.add('bg-white', 'text-rose-700', 'border-rose-200');
+      headerRepBtn.classList.remove('bg-[#FDF2F4]', 'text-[#9F1239]', 'border-[#F9C9D3]');
+      headerRepBtn.classList.add('bg-white', 'text-[#1A1715]', 'border-[#E8E2DC]');
     }
   }
 
@@ -388,6 +431,8 @@ function switchTab(tabId) {
   }
   if (tabId === 'reports') loadReportData();
   if (tabId === 'services') loadServices();
+
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 // ─────────────────────────────────────────────
@@ -479,8 +524,11 @@ async function loadDashboardScheduleForDate(dateStr) {
 function renderTodaySchedule(list) {
   const container = document.getElementById('todayScheduleList');
   if (!Array.isArray(list) || list.length === 0) {
-    container.innerHTML =
-      '<p class="text-xs text-slate-400 py-6 text-center">No appointments scheduled for this date. Tap <strong>+ Quick Book</strong> to add one!</p>';
+    container.innerHTML = `
+      <div class="py-10 text-center space-y-2.5">
+        <p class="text-sm font-medium text-[#1A1715]">No appointments on this date</p>
+        <p class="text-xs text-[#6B645E]">Tap Quick Book to schedule a client or bridal session.</p>
+      </div>`;
     return;
   }
 
@@ -497,37 +545,44 @@ function renderTodaySchedule(list) {
       );
 
       return `
-      <div class="py-2.5 flex items-center justify-between gap-2 border-b border-slate-100 last:border-b-0 w-full min-w-0 ${isCancelled ? 'opacity-60' : ''}">
-        <div class="flex items-center gap-2 min-w-0 flex-1">
-          <span class="text-[11px] font-mono font-bold ${isCancelled ? 'text-slate-500 bg-slate-100' : 'text-rose-700 bg-rose-50'} px-2 py-1 rounded-lg border border-rose-100 shrink-0">
+      <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 w-full min-w-0 ${isCancelled ? 'opacity-55' : ''}">
+        <div class="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+          <span class="font-mono tabular-nums text-xs font-semibold ${isCancelled ? 'text-[#6B645E]' : 'text-[#9F1239]'} pt-0.5 sm:pt-0 w-12 shrink-0">
             ${displayTime}
           </span>
-          <div class="min-w-0 flex-1 truncate">
-            <button type="button" onclick="openCustomerHistoryByAppt(${a.id})" class="text-left font-bold text-slate-900 hover:text-rose-700 text-xs sm:text-sm leading-tight truncate max-w-full ${isCancelled ? 'line-through text-slate-400' : ''}">
-              ${safeName}${sessForDate ? ` <span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded ml-1 border border-rose-200">${escapeHtml(sessForDate.session_title)}</span>` : ''}
-            </button>
-            <p class="text-[10px] sm:text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" onclick="openCustomerHistoryByAppt(${a.id})" class="text-left font-semibold text-[#1A1715] hover:text-[#9F1239] text-sm leading-snug truncate max-w-full ${isCancelled ? 'line-through text-[#6B645E]' : ''}">
+                ${safeName}
+              </button>
+              ${sessForDate ? `<span class="text-xs font-medium text-[#9F1239]">· ${escapeHtml(sessForDate.session_title)}</span>` : ''}
+            </div>
+            <p class="text-xs text-[#6B645E] flex items-center gap-1.5 flex-wrap mt-0.5 tabular-nums">
               <span class="font-mono">${safePhone}</span>
-              <span>•</span>
-              <span class="font-bold text-slate-800">₹${Number(a.total_amount || 0).toLocaleString('en-IN')}</span>
-              ${a.staff_name ? `<span>•</span><span class="text-indigo-700 font-semibold">${escapeHtml(a.staff_name)}</span>` : ''}
+              <span aria-hidden="true">·</span>
+              <span class="font-semibold text-[#1A1715]">₹${Number(a.total_amount || 0).toLocaleString('en-IN')}</span>
+              <span aria-hidden="true">·</span>
+              ${renderStatusBadge(a.status)}
+              ${a.staff_name ? `<span aria-hidden="true">·</span><span class="text-[#1A1715]">${escapeHtml(a.staff_name)}</span>` : ''}
             </p>
           </div>
         </div>
-        <div class="flex items-center gap-1 shrink-0">
-          ${renderStatusBadge(a.status)}
-          <button type="button" onclick="openEditBookingModal(${a.id})" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-700 flex items-center justify-center text-xs active:scale-95 transition" title="Edit Booking">
-            <i class="fa-solid fa-pen text-[10px]"></i>
+        <div class="flex items-center gap-1.5 shrink-0 pl-15 sm:pl-0">
+          <button type="button" onclick="openBillModal(${a.id})" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#1A1715] hover:bg-[#F4EFEA] flex items-center justify-center text-xs transition" title="View Bill" aria-label="View Bill">
+            <i class="fa-solid fa-file-invoice text-[11px]"></i>
           </button>
-          <a href="tel:${safePhone}" class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 flex items-center justify-center text-xs active:scale-95 transition" title="Call">
+          <button type="button" onclick="openEditBookingModal(${a.id})" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E] hover:text-[#1A1715] hover:bg-[#F4EFEA] flex items-center justify-center text-xs transition" title="Edit Booking" aria-label="Edit Booking">
+            <i class="fa-solid fa-pen text-[11px]"></i>
+          </button>
+          <a href="tel:${safePhone}" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#1A1715] hover:bg-[#F4EFEA] flex items-center justify-center text-xs transition" title="Call" aria-label="Call">
             <i class="fa-solid fa-phone text-[11px]"></i>
           </a>
-          <a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" rel="noopener" class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 flex items-center justify-center text-xs active:scale-95 transition" title="WhatsApp">
+          <a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" rel="noopener" class="min-h-[38px] min-w-[38px] rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 flex items-center justify-center text-xs transition" title="WhatsApp" aria-label="WhatsApp">
             <i class="fa-brands fa-whatsapp text-sm"></i>
           </a>
           ${!isCancelled ? `
-          <button type="button" onclick="confirmCancelAppointment(${a.id})" class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center text-xs active:scale-95 transition" title="Cancel Booking">
-            <i class="fa-solid fa-ban text-[10px]"></i>
+          <button type="button" onclick="confirmCancelAppointment(${a.id})" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#9F1239] hover:bg-[#FDF2F4] flex items-center justify-center text-xs transition" title="Cancel Booking" aria-label="Cancel Booking">
+            <i class="fa-solid fa-ban text-[11px]"></i>
           </button>` : ''}
         </div>
       </div>`;
@@ -547,15 +602,15 @@ function generateOrderCardHtml(a) {
   const isCompleted = a.status === 'completed';
   const isBridal = a.is_bridal === 1 || (a.sessions && a.sessions.length > 0);
 
-  let paymentBadgeHtml = '';
+  let paymentMetaHtml = '';
   if (isCancelled) {
-    paymentBadgeHtml = `<span class="bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1">Cancelled</span>`;
+    paymentMetaHtml = `<span class="text-[#6B645E] font-medium">Cancelled</span>`;
   } else if (due <= 0 && totalAmt > 0) {
-    paymentBadgeHtml = `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap"><i class="fa-solid fa-circle-check text-emerald-600"></i> Paid ₹${paid.toLocaleString('en-IN')}</span>`;
+    paymentMetaHtml = `<span class="text-emerald-700 font-semibold">Paid ₹${paid.toLocaleString('en-IN')}</span>`;
   } else if (paid > 0) {
-    paymentBadgeHtml = `<span class="bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap"><i class="fa-solid fa-clock text-amber-600"></i> Adv: ₹${paid.toLocaleString('en-IN')} | Due: ₹${due.toLocaleString('en-IN')}</span>`;
+    paymentMetaHtml = `<span class="text-amber-700 font-semibold">Paid ₹${paid.toLocaleString('en-IN')} · Due ₹${due.toLocaleString('en-IN')}</span>`;
   } else {
-    paymentBadgeHtml = `<span class="bg-rose-50 text-rose-700 border border-rose-200/80 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap"><i class="fa-solid fa-circle-exclamation text-rose-600"></i> Unpaid</span>`;
+    paymentMetaHtml = `<span class="text-[#9F1239] font-semibold">Unpaid</span>`;
   }
 
   const safeCustomerName = escapeHtml(a.customer_name);
@@ -578,133 +633,123 @@ function generateOrderCardHtml(a) {
     waText = encodeURIComponent(`Hello ${a.customer_name}! Your ${isBridal ? 'Bridal Package' : 'booking'}${choliNamesSummary} of ₹${totalAmt.toLocaleString('en-IN')} at ${parlourTitle} on ${a.appointment_date} is confirmed. See you soon!`);
   }
 
+  const metaParts = [];
+  if (isBridal) {
+    metaParts.push(`<span class="font-semibold text-[#9F1239]">Bridal${a.sessions && a.sessions.length > 0 ? ' (' + a.sessions.length + ' Days)' : ''}</span>`);
+  }
+  if (a.cholis && a.cholis.length > 0) {
+    metaParts.push(`<span class="font-medium text-[#1A1715]">${a.cholis.length} ${a.cholis.length === 1 ? 'Choli' : 'Cholis'}</span>`);
+  }
+  metaParts.push(renderStatusBadge(a.status));
+  metaParts.push(paymentMetaHtml);
+  if (a.staff_name) {
+    metaParts.push(`<span class="text-[#6B645E]">${escapeHtml(a.staff_name)}</span>`);
+  }
+
   return `
-  <div class="bg-white rounded-2xl border ${isCancelled ? 'border-slate-200 opacity-80' : 'border-rose-100/90'} shadow-sm p-3.5 space-y-2.5 w-full min-w-0">
-    <div class="flex items-start justify-between gap-2">
-      <div class="min-w-0 flex-1">
-        <button type="button" onclick="openCustomerHistoryByAppt(${a.id})" class="text-left font-extrabold text-slate-900 hover:text-rose-700 text-sm sm:text-base leading-tight truncate max-w-full ${isCancelled ? 'line-through text-slate-400' : ''}" title="View customer history">
-          ${safeCustomerName}
-        </button>
-        <div class="mt-1 flex items-center gap-1.5 flex-wrap">
-          ${isBridal ? `
-          <span class="bg-gradient-to-r from-pink-500 to-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-sm whitespace-nowrap">
-            <i class="fa-solid fa-crown text-[9px]"></i> Bridal (${a.sessions && a.sessions.length > 0 ? a.sessions.length + ' Days' : 'Package'})
-          </span>` : ''}
-          ${a.cholis && a.cholis.length > 0 ? `
-          <span class="bg-amber-50 text-amber-800 border border-amber-200/90 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap">
-            <i class="fa-solid fa-person-dress text-[9px] text-rose-600"></i> ${a.cholis.length} ${a.cholis.length === 1 ? 'Choli' : 'Cholis'}
-          </span>` : ''}
-          ${paymentBadgeHtml}
-          ${renderStatusBadge(a.status)}
-          ${a.staff_name ? `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 whitespace-nowrap"><i class="fa-solid fa-user-check text-[9px]"></i> ${escapeHtml(a.staff_name)}</span>` : ''}
-          ${!isCancelled ? `
-          <button type="button" onclick="openBillModal(${a.id})" class="text-[10px] text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200 font-bold transition flex items-center gap-1 active:scale-95">
-            <i class="fa-solid fa-file-invoice text-[9px]"></i> Bill
+  <article class="surface-card rounded-2xl ${isCancelled ? 'opacity-70' : ''} p-4 sm:p-5 flex flex-col justify-between gap-3.5 w-full min-w-0">
+    <div class="space-y-3">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <button type="button" onclick="openCustomerHistoryByAppt(${a.id})" class="text-left font-semibold text-[#1A1715] hover:text-[#9F1239] text-base leading-snug truncate max-w-full ${isCancelled ? 'line-through text-[#6B645E]' : ''}" title="View customer history">
+            ${safeCustomerName}
           </button>
-          <button type="button" onclick="openEditBookingModal(${a.id})" class="text-[10px] text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-rose-700 px-2 py-0.5 rounded-full border border-slate-200 font-bold transition flex items-center gap-1 active:scale-95">
-            <i class="fa-solid fa-pen text-[9px]"></i> Edit
-          </button>` : ''}
-          ${!isCancelled && !isCompleted ? `
-          <button type="button" onclick="confirmCancelAppointment(${a.id})" class="text-[10px] text-rose-600 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-full border border-rose-200 font-bold transition flex items-center gap-1 active:scale-95">
-            <i class="fa-solid fa-ban text-[9px]"></i> Cancel
-          </button>` : ''}
+          <div class="mt-1 flex items-center gap-1.5 flex-wrap text-xs text-[#6B645E] tabular-nums">
+            ${metaParts.join('<span aria-hidden="true" class="text-[#C8BFB6]">·</span>')}
+          </div>
+        </div>
+        <div class="text-right shrink-0 tabular-nums">
+          <p class="text-lg font-bold ${isCancelled ? 'text-[#6B645E] line-through' : 'text-[#1A1715]'}">₹${totalAmt.toLocaleString('en-IN')}</p>
+          ${!isCancelled && paid > 0 && due > 0 ? `<p class="text-[11px] font-semibold text-amber-700">Due ₹${due.toLocaleString('en-IN')}</p>` : ''}
         </div>
       </div>
-      <div class="text-right shrink-0">
-        <span class="text-base sm:text-lg font-extrabold ${isCancelled ? 'text-slate-400 line-through' : 'text-slate-900'}">₹${totalAmt.toLocaleString('en-IN')}</span>
-        ${!isCancelled && paid > 0 && due > 0 ? `<p class="text-[10px] sm:text-[11px] font-bold text-amber-600 leading-tight">Due: ₹${due.toLocaleString('en-IN')}</p>` : ''}
-      </div>
-    </div>
 
-    <div class="grid grid-cols-2 gap-2 text-xs">
-      <div class="bg-slate-50 border border-slate-200/60 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 text-slate-700 min-w-0">
-        <i class="fa-regular fa-clock text-rose-500 text-xs shrink-0"></i>
-        <span class="truncate font-medium text-[11px]">${escapeHtml(a.appointment_date)} <strong class="font-bold text-slate-900">${escapeHtml(a.appointment_time)}</strong></span>
+      <div class="flex items-center justify-between gap-3 text-xs text-[#6B645E] py-2 border-y border-[#EFEAE4] tabular-nums">
+        <span class="font-mono truncate">${escapeHtml(a.appointment_date)} <strong class="text-[#1A1715] font-semibold">${escapeHtml(a.appointment_time)}</strong></span>
+        <span class="font-mono text-[#1A1715] shrink-0">${safePhone}</span>
       </div>
-      <div class="bg-slate-50 border border-slate-200/60 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 text-slate-700 min-w-0">
-        <i class="fa-solid fa-phone text-slate-400 text-[10px] shrink-0"></i>
-        <span class="truncate font-mono font-semibold text-[11px] text-slate-800">${safePhone}</span>
-      </div>
-    </div>
 
-    ${a.sessions && a.sessions.length > 0 ? `
-    <div class="space-y-1.5 pt-1 border-t border-rose-100/60">
-      <p class="text-[10px] font-bold text-rose-800 uppercase tracking-wider flex items-center gap-1">
-        <i class="fa-solid fa-calendar-days text-rose-600"></i> Scheduled Sessions (${a.sessions.length} Days):
-      </p>
-      <div class="space-y-1">
-        ${a.sessions
-          .map(
-            (sess, idx) => `
-          <div class="bg-rose-50/70 border border-rose-200/60 rounded-xl p-2 text-xs flex items-start justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5 font-bold text-rose-950 text-[11px]">
-                <span class="w-4 h-4 rounded-full bg-rose-200 text-rose-800 text-[9px] flex items-center justify-center font-extrabold shrink-0">${idx + 1}</span>
-                <span class="truncate">${escapeHtml(sess.session_title || 'Day ' + (idx + 1))}</span>
+      ${a.sessions && a.sessions.length > 0 ? `
+      <div class="space-y-1.5">
+        <p class="text-xs font-semibold text-[#1A1715]">Scheduled Sessions (${a.sessions.length})</p>
+        <div class="divide-y divide-[#EFEAE4] bg-[#FAF8F6] rounded-xl border border-[#EFEAE4] px-3">
+          ${a.sessions
+            .map(
+              (sess, idx) => `
+            <div class="py-2 text-xs flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="font-semibold text-[#1A1715] truncate">${idx + 1}. ${escapeHtml(sess.session_title || 'Day ' + (idx + 1))}</p>
+                ${sess.services_list ? `<p class="text-[11px] text-[#6B645E] truncate mt-0.5">${escapeHtml(sess.services_list)}</p>` : ''}
               </div>
-              ${sess.services_list ? `<div class="text-[10px] text-slate-600 mt-0.5 pl-5 truncate">${escapeHtml(sess.services_list)}</div>` : ''}
-            </div>
-            <div class="text-right shrink-0 text-[10px] text-slate-700 font-semibold bg-white px-2 py-0.5 rounded-lg border border-rose-100">
-              <div>${escapeHtml(sess.session_date)}</div>
-              <div class="text-rose-700 font-bold">${escapeHtml(sess.session_time)}</div>
-            </div>
-          </div>`
-          )
-          .join('')}
-      </div>
-    </div>` : ''}
+              <div class="text-right shrink-0 font-mono text-[11px] text-[#6B645E] tabular-nums">
+                <div>${escapeHtml(sess.session_date)}</div>
+                <div class="text-[#9F1239] font-semibold">${escapeHtml(sess.session_time)}</div>
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>
+      </div>` : ''}
 
-    ${a.cholis && a.cholis.length > 0 ? `
-    <div class="space-y-1.5 pt-1 border-t border-amber-100/80">
-      <p class="text-[10px] font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1">
-        <i class="fa-solid fa-person-dress text-rose-600"></i> Included Bridal Cholis (${a.cholis.length}):
-      </p>
-      <div class="space-y-1">
-        ${a.cholis
-          .map(
-            (ch) => `
-          <div class="bg-amber-50/70 border border-amber-200/70 rounded-xl px-2.5 py-1.5 text-xs flex items-center justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <p class="font-bold text-slate-900 text-[11px] truncate">${escapeHtml(ch.choli_name)}</p>
-              ${ch.return_date ? `<p class="text-[10px] text-amber-800 font-semibold">Return: ${escapeHtml(ch.return_date)}</p>` : ''}
-            </div>
-            <span class="font-extrabold text-rose-700 text-[11px] shrink-0">₹${Number(ch.rent_price || 0).toLocaleString('en-IN')}</span>
-          </div>`
-          )
-          .join('')}
-      </div>
-    </div>` : ''}
+      ${a.cholis && a.cholis.length > 0 ? `
+      <div class="space-y-1.5">
+        <p class="text-xs font-semibold text-[#1A1715]">Bridal Cholis (${a.cholis.length})</p>
+        <div class="divide-y divide-[#EFEAE4] bg-[#FAF8F6] rounded-xl border border-[#EFEAE4] px-3">
+          ${a.cholis
+            .map(
+              (ch) => `
+            <div class="py-2 text-xs flex items-center justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="font-medium text-[#1A1715] truncate">${escapeHtml(ch.choli_name)}</p>
+                ${ch.return_date ? `<p class="text-[11px] text-[#6B645E] font-mono tabular-nums">Return ${escapeHtml(ch.return_date)}</p>` : ''}
+              </div>
+              <span class="font-semibold font-mono tabular-nums text-[#9F1239] shrink-0">₹${Number(ch.rent_price || 0).toLocaleString('en-IN')}</span>
+            </div>`
+            )
+            .join('')}
+        </div>
+      </div>` : ''}
 
-    ${(!a.sessions || a.sessions.length === 0) && (a.services_list || a.notes) ? `
-    <div class="bg-rose-50/60 border border-rose-100/80 p-2.5 rounded-xl text-xs text-slate-700 flex items-start gap-1.5">
-      <i class="fa-solid fa-sparkles text-rose-600 text-[10px] mt-0.5 shrink-0"></i>
-      <div class="min-w-0 flex-1 text-[11px] leading-tight truncate">
-        <span class="font-bold text-rose-900">Services:</span> ${escapeHtml(a.services_list || a.notes)}
-      </div>
-    </div>` : ''}
-
-    <div class="grid grid-cols-4 gap-1.5 pt-1 border-t border-slate-100 text-xs font-bold">
-      <a href="tel:${safePhone}" class="h-9 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 flex items-center justify-center gap-1 active:scale-95 transition">
-        <i class="fa-solid fa-phone text-[11px]"></i><span class="text-[11px]">Call</span>
-      </a>
-      <a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" rel="noopener" class="h-9 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 flex items-center justify-center gap-1 active:scale-95 transition">
-        <i class="fa-brands fa-whatsapp text-sm"></i><span class="text-[11px]">Chat</span>
-      </a>
-      ${isCancelled ? `
-      <button type="button" onclick="updateOrderStatus(${a.id}, 'confirmed')" class="h-9 rounded-xl bg-amber-50 text-amber-700 hover:bg-amber-100 flex items-center justify-center gap-1 active:scale-95 transition">
-        <i class="fa-solid fa-rotate-left text-[11px]"></i><span class="text-[11px]">Reopen</span>
-      </button>
-      <button type="button" onclick="deleteAppointment(${a.id})" class="h-9 rounded-xl bg-slate-100 text-rose-600 hover:bg-rose-50 flex items-center justify-center gap-1 active:scale-95 transition">
-        <i class="fa-solid fa-trash-can text-[11px]"></i><span class="text-[11px]">Delete</span>
-      </button>` : `
-      <button type="button" onclick="openPaymentModal(${a.id})" class="h-9 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100 flex items-center justify-center gap-1 active:scale-95 transition">
-        <i class="fa-solid fa-wallet text-[11px]"></i><span class="text-[11px]">Pay</span>
-      </button>
-      <button type="button" onclick="updateOrderStatus(${a.id}, '${isCompleted ? 'confirmed' : 'completed'}')" class="h-9 rounded-xl ${isCompleted ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'} flex items-center justify-center gap-1 active:scale-95 transition">
-        <i class="fa-solid ${isCompleted ? 'fa-rotate-left' : 'fa-check'} text-[11px]"></i><span class="text-[11px]">${isCompleted ? 'Undo' : 'Done'}</span>
-      </button>`}
+      ${(!a.sessions || a.sessions.length === 0) && (a.services_list || a.notes) ? `
+      <p class="text-xs text-[#6B645E] leading-relaxed line-clamp-2">
+        <span class="font-medium text-[#1A1715]">Services:</span> ${escapeHtml(a.services_list || a.notes)}
+      </p>` : ''}
     </div>
-  </div>`;
+
+    <div class="space-y-2 pt-2 border-t border-[#EFEAE4]">
+      <div class="grid grid-cols-4 gap-1.5 text-xs font-semibold">
+        <a href="tel:${safePhone}" class="min-h-[40px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#1A1715] hover:bg-[#F4EFEA] flex items-center justify-center gap-1.5 transition whitespace-nowrap">
+          <i class="fa-solid fa-phone text-[11px] text-[#6B645E]"></i><span>Call</span>
+        </a>
+        <a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" rel="noopener" class="min-h-[40px] rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100 flex items-center justify-center gap-1.5 transition whitespace-nowrap">
+          <i class="fa-brands fa-whatsapp text-sm"></i><span>Chat</span>
+        </a>
+        ${isCancelled ? `
+        <button type="button" onclick="updateOrderStatus(${a.id}, 'confirmed')" class="min-h-[40px] rounded-xl bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 flex items-center justify-center gap-1 transition whitespace-nowrap">
+          <i class="fa-solid fa-rotate-left text-[11px]"></i><span>Reopen</span>
+        </button>
+        <button type="button" onclick="deleteAppointment(${a.id})" class="min-h-[40px] rounded-xl bg-[#FDF2F4] border border-[#F9C9D3] text-[#9F1239] hover:bg-[#FCE4E8] flex items-center justify-center gap-1 transition whitespace-nowrap">
+          <i class="fa-solid fa-trash-can text-[11px]"></i><span>Delete</span>
+        </button>` : `
+        <button type="button" onclick="openPaymentModal(${a.id})" class="min-h-[40px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#1A1715] hover:bg-[#F4EFEA] flex items-center justify-center gap-1.5 transition whitespace-nowrap">
+          <i class="fa-solid fa-wallet text-[11px] text-[#9F1239]"></i><span>Pay</span>
+        </button>
+        <button type="button" onclick="updateOrderStatus(${a.id}, '${isCompleted ? 'confirmed' : 'completed'}')" class="min-h-[40px] rounded-xl ${isCompleted ? 'bg-[#F4EFEA] border border-[#DDD5CC] text-[#1A1715]' : 'bg-[#FDF2F4] border border-[#F9C9D3] text-[#9F1239] hover:bg-[#FCE4E8]'} flex items-center justify-center gap-1.5 transition whitespace-nowrap">
+          <i class="fa-solid ${isCompleted ? 'fa-rotate-left' : 'fa-check'} text-[11px]"></i><span>${isCompleted ? 'Undo' : 'Done'}</span>
+        </button>`}
+      </div>
+      ${!isCancelled ? `
+      <div class="flex items-center justify-between gap-2 text-xs pt-0.5">
+        <button type="button" onclick="openBillModal(${a.id})" class="text-emerald-700 hover:text-emerald-900 font-semibold py-1 flex items-center gap-1.5 transition">
+          <i class="fa-solid fa-file-invoice text-[11px]"></i> Bill / WhatsApp Receipt
+        </button>
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="openEditBookingModal(${a.id})" class="text-[#6B645E] hover:text-[#1A1715] font-medium py-1 transition">Edit</button>
+          ${!isCompleted ? `<button type="button" onclick="confirmCancelAppointment(${a.id})" class="text-[#9F1239] hover:text-[#6D0F2D] font-medium py-1 transition">Cancel</button>` : ''}
+        </div>
+      </div>` : ''}
+    </div>
+  </article>`;
 }
 
 let ordersSearchTimer = null;
@@ -746,14 +791,11 @@ function renderOrdersPage(items, total, page, totalPages) {
   if (!items || items.length === 0) {
     if (paginationContainer) paginationContainer.classList.add('hidden');
     container.innerHTML = `
-      <div class="bg-white p-7 rounded-3xl border border-rose-100 shadow-sm text-center space-y-3 w-full">
-        <div class="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-2xl mx-auto shadow-sm">
-          <i class="fa-solid fa-calendar-check"></i>
-        </div>
-        <h4 class="font-bold text-slate-800 text-sm">No Orders Found</h4>
-        <p class="text-xs text-slate-500 max-w-xs mx-auto">There are no appointments matching this filter.</p>
-        <button onclick="openBookingModal()" class="py-2.5 px-4 rounded-xl rose-gradient text-white text-xs font-semibold shadow-md shadow-rose-500/20 active:scale-95 transition">
-          <i class="fa-solid fa-plus mr-1"></i> Book New Order
+      <div class="col-span-full surface-card p-10 rounded-2xl text-center space-y-3 w-full">
+        <h4 class="font-semibold text-[#1A1715] text-lg serif">No Orders Found</h4>
+        <p class="text-xs text-[#6B645E] max-w-xs mx-auto">No bookings match your current filter or search query.</p>
+        <button type="button" onclick="openBookingModal()" class="min-h-[42px] px-5 rounded-xl atelier-btn text-xs font-semibold">
+          <i class="fa-solid fa-plus mr-1.5"></i> Book New Order
         </button>
       </div>`;
     return;
@@ -769,17 +811,17 @@ function renderOrdersPage(items, total, page, totalPages) {
       const endIndex = Math.min(page * ORDERS_PAGE_SIZE, total);
       paginationContainer.classList.remove('hidden');
       paginationContainer.innerHTML = `
-        <div class="bg-white p-3 rounded-2xl border border-rose-100/90 shadow-sm flex items-center justify-between text-xs">
-          <div class="text-slate-500 font-medium text-[11px]">
-            Showing <strong class="text-slate-900">${startIndex}–${endIndex}</strong> of <strong class="text-slate-900">${total}</strong>
+        <div class="surface-card px-4 py-3 rounded-2xl flex items-center justify-between text-xs tabular-nums">
+          <div class="text-[#6B645E]">
+            Showing <strong class="text-[#1A1715]">${startIndex}–${endIndex}</strong> of <strong class="text-[#1A1715]">${total}</strong>
           </div>
-          <div class="flex items-center gap-1.5">
-            <button onclick="changeOrdersPage(${page - 1})" ${page <= 1 ? 'disabled class="opacity-40 cursor-not-allowed px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 font-semibold text-xs"' : 'class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700 font-semibold text-xs active:scale-95 transition"'}>
-              <i class="fa-solid fa-chevron-left text-[10px]"></i> Prev
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="changeOrdersPage(${page - 1})" ${page <= 1 ? 'disabled class="opacity-40 cursor-not-allowed min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E] font-medium"' : 'class="min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#1A1715] hover:bg-[#F4EFEA] font-semibold transition"'}>
+              Prev
             </button>
-            <span class="px-2.5 py-1 rounded-xl bg-rose-50 text-rose-700 font-bold text-xs border border-rose-100/80">${page} / ${totalPages}</span>
-            <button onclick="changeOrdersPage(${page + 1})" ${page >= totalPages ? 'disabled class="opacity-40 cursor-not-allowed px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 font-semibold text-xs"' : 'class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700 font-semibold text-xs active:scale-95 transition"'}>
-              Next <i class="fa-solid fa-chevron-right text-[10px]"></i>
+            <span class="px-2 text-[#1A1715] font-mono font-semibold">${page} / ${totalPages}</span>
+            <button type="button" onclick="changeOrdersPage(${page + 1})" ${page >= totalPages ? 'disabled class="opacity-40 cursor-not-allowed min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E] font-medium"' : 'class="min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#1A1715] hover:bg-[#F4EFEA] font-semibold transition"'}>
+              Next
             </button>
           </div>
         </div>`;
@@ -799,25 +841,25 @@ function setOrderFilter(filter) {
   currentFilter = filter;
   currentOrdersPage = 1;
   document.querySelectorAll('.order-filter-btn').forEach((btn) => {
-    btn.classList.remove('bg-rose-600', 'text-white', 'font-bold');
-    btn.classList.add('bg-slate-100', 'text-slate-600', 'font-semibold');
+    btn.classList.remove('bg-white', 'text-[#1A1715]', 'shadow-sm', 'font-semibold');
+    btn.classList.add('text-[#6B645E]', 'font-medium');
   });
   const active = document.getElementById('filter-' + filter);
   if (active) {
-    active.classList.add('bg-rose-600', 'text-white', 'font-bold');
-    active.classList.remove('bg-slate-100', 'text-slate-600', 'font-semibold');
+    active.classList.add('bg-white', 'text-[#1A1715]', 'shadow-sm', 'font-semibold');
+    active.classList.remove('text-[#6B645E]', 'font-medium');
   }
   loadAppointments();
 }
 
 function renderStatusBadge(status) {
-  const badges = {
-    confirmed: '<span class="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold px-2 py-0.5 rounded-full">Confirmed</span>',
-    completed: '<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold px-2 py-0.5 rounded-full">Completed</span>',
-    pending: '<span class="bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold px-2 py-0.5 rounded-full">Pending</span>',
-    cancelled: '<span class="bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold px-2 py-0.5 rounded-full">Cancelled</span>',
+  const labels = {
+    confirmed: '<span class="text-indigo-700 font-medium">Confirmed</span>',
+    completed: '<span class="text-emerald-700 font-semibold">Completed</span>',
+    pending: '<span class="text-amber-700 font-medium">Pending</span>',
+    cancelled: '<span class="text-[#9F1239] font-medium">Cancelled</span>',
   };
-  return badges[status] || badges.confirmed;
+  return labels[status] || labels.confirmed;
 }
 
 async function confirmCancelAppointment(id) {
@@ -921,15 +963,15 @@ function switchOrdersSubView(view) {
   const calView = document.getElementById('ordersCalendarView');
 
   if (view === 'calendar') {
-    listBtn.className = 'py-2.5 px-3 rounded-xl transition text-slate-600 hover:text-rose-700 flex items-center justify-center gap-1.5 active:scale-95';
-    calBtn.className = 'py-2.5 px-3 rounded-xl transition bg-white text-rose-700 shadow-sm flex items-center justify-center gap-1.5 active:scale-95';
+    listBtn.className = 'flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg transition text-[#6B645E] hover:text-[#1A1715] flex items-center justify-center gap-1.5 whitespace-nowrap';
+    calBtn.className = 'flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg transition bg-white text-[#1A1715] shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap';
     listView.classList.add('hidden');
     calView.classList.remove('hidden');
     loadCalendarSummary();
     loadCalendarDateOrders(selectedCalendarDate);
   } else {
-    listBtn.className = 'py-2.5 px-3 rounded-xl transition bg-white text-rose-700 shadow-sm flex items-center justify-center gap-1.5 active:scale-95';
-    calBtn.className = 'py-2.5 px-3 rounded-xl transition text-slate-600 hover:text-rose-700 flex items-center justify-center gap-1.5 active:scale-95';
+    listBtn.className = 'flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg transition bg-white text-[#1A1715] shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap';
+    calBtn.className = 'flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg transition text-[#6B645E] hover:text-[#1A1715] flex items-center justify-center gap-1.5 whitespace-nowrap';
     listView.classList.remove('hidden');
     calView.classList.add('hidden');
     loadAppointments();
@@ -968,7 +1010,7 @@ function renderCalendarGrid() {
 
   let html = '';
   for (let i = 0; i < firstDay; i++) {
-    html += `<div class="h-14 sm:h-16 rounded-xl bg-slate-50/50 border border-transparent opacity-30"></div>`;
+    html += `<div class="h-14 sm:h-16 rounded-xl bg-[#FAF8F6]/50"></div>`;
   }
 
   for (let day = 1; day <= daysInMonth; day++) {
@@ -978,22 +1020,22 @@ function renderCalendarGrid() {
     const isSelected = dateStr === selectedCalendarDate;
     const orderCount = calendarSummaryData[dateStr]?.total_orders || 0;
 
-    let cellBg = 'bg-slate-50 border-slate-200/60 text-slate-800 hover:bg-rose-50/70';
+    let cellBg = 'bg-[#FAF8F6] border-[#EFEAE4] text-[#1A1715] hover:bg-[#F4EFEA]';
     if (isSelected) {
-      cellBg = 'rose-gradient text-white font-bold shadow-md shadow-rose-500/25 ring-2 ring-rose-600';
+      cellBg = 'bg-[#9F1239] border-[#9F1239] text-white font-semibold';
     } else if (isToday) {
-      cellBg = 'bg-rose-50/80 border-rose-300 font-bold text-rose-800 ring-2 ring-rose-400';
+      cellBg = 'bg-[#FDF2F4] border-[#9F1239] font-semibold text-[#9F1239]';
     }
 
-    const badgeHtml = orderCount > 0
-      ? `<span class="text-[9px] font-extrabold px-1.5 rounded-full leading-tight ${isSelected ? 'bg-white text-rose-700' : 'bg-rose-600 text-white shadow-sm'}">${orderCount} ${orderCount === 1 ? 'ord' : 'ords'}</span>`
+    const countHtml = orderCount > 0
+      ? `<span class="text-[10px] font-mono font-semibold tabular-nums ${isSelected ? 'text-white/95' : 'text-[#9F1239]'}">${orderCount}</span>`
       : '';
 
     html += `
       <button type="button" onclick="selectCalendarDate('${dateStr}')"
-        class="h-14 sm:h-16 p-1 rounded-xl border flex flex-col items-center justify-between transition active:scale-95 ${cellBg}">
-        <span class="text-xs ${isToday && !isSelected ? 'font-extrabold text-rose-600' : ''}">${day}</span>
-        <div class="h-4 flex items-center justify-center">${badgeHtml}</div>
+        class="h-14 sm:h-16 p-1.5 rounded-xl border flex flex-col items-center justify-between transition active:scale-95 tabular-nums ${cellBg}">
+        <span class="text-xs">${day}</span>
+        <div class="h-4 flex items-center justify-center">${countHtml}</div>
       </button>`;
   }
 
@@ -1054,10 +1096,10 @@ async function loadCalendarDateOrders(dateStr) {
     const tagEl = document.getElementById('calSelectedDateTag');
     if (targetDate === todayStr) {
       tagEl.textContent = 'Today';
-      tagEl.className = 'text-[10px] font-bold uppercase tracking-wider text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-100';
+      tagEl.className = 'text-xs font-semibold text-[#9F1239]';
     } else {
       tagEl.textContent = targetDate;
-      tagEl.className = 'text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md';
+      tagEl.className = 'text-xs font-mono text-[#6B645E]';
     }
 
     let count = 0, totalAmt = 0, paidAmt = 0;
@@ -1079,12 +1121,9 @@ async function loadCalendarDateOrders(dateStr) {
 
     if (list.length === 0) {
       listContainer.innerHTML = `
-        <div class="p-6 rounded-2xl bg-rose-50/40 border border-rose-100/80 text-center space-y-2.5">
-          <div class="w-10 h-10 rounded-xl bg-white text-rose-500 flex items-center justify-center text-lg mx-auto shadow-sm">
-            <i class="fa-regular fa-calendar-xmark"></i>
-          </div>
-          <p class="text-xs font-semibold text-slate-700">No appointments scheduled for this date</p>
-          <button onclick="openBookingForSelectedDate()" class="py-2 px-3.5 rounded-xl rose-gradient text-white font-semibold text-xs shadow-sm active:scale-95 transition">
+        <div class="p-6 rounded-2xl bg-[#FAF8F6] border border-[#EFEAE4] text-center space-y-2.5">
+          <p class="text-xs font-medium text-[#6B645E]">No appointments scheduled for this date.</p>
+          <button type="button" onclick="openBookingForSelectedDate()" class="min-h-[40px] px-4 rounded-xl atelier-btn font-semibold text-xs">
             <i class="fa-solid fa-plus text-[10px] mr-1"></i> Add Booking
           </button>
         </div>`;
@@ -1094,7 +1133,7 @@ async function loadCalendarDateOrders(dateStr) {
     listContainer.innerHTML = list.map((a) => generateOrderCardHtml(a)).join('');
   } catch (err) {
     if (err.message !== 'Unauthorized') {
-      listContainer.innerHTML = '<p class="text-xs text-rose-500 text-center py-4">Failed to load bookings for this date.</p>';
+      listContainer.innerHTML = '<p class="text-xs text-[#9F1239] text-center py-4">Failed to load bookings for this date.</p>';
     }
   }
 }
@@ -1106,7 +1145,6 @@ function renderCalendarTimeSlots(dateStr, appointments) {
   const hours = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
   const active = (appointments || []).filter((a) => a.status !== 'cancelled');
 
-  // Map each hour prefix (e.g. "11") to booked client names on this date
   const slotMap = {};
   active.forEach((a) => {
     const sess = (a.sessions || []).find((s) => s.session_date === dateStr);
@@ -1124,22 +1162,16 @@ function renderCalendarTimeSlots(dateStr, appointments) {
         const label = booked.length === 1 ? booked[0].name : `${booked.length} Booked`;
         return `
           <button type="button" onclick="openBookingModal('${dateStr}', '${slot}')"
-            class="p-2 rounded-xl bg-rose-50 border border-rose-200 text-left hover:bg-rose-100 transition active:scale-95">
-            <div class="flex items-center justify-between">
-              <span class="font-mono font-bold text-rose-700">${slot}</span>
-              <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-            </div>
-            <p class="text-[10px] font-semibold text-rose-900 truncate mt-0.5">${escapeHtml(label)}</p>
+            class="min-h-[54px] p-2.5 rounded-xl bg-[#FDF2F4] border border-[#F9C9D3] text-left hover:bg-[#FCE4E8] transition">
+            <span class="font-mono font-semibold text-[#9F1239] tabular-nums block">${slot}</span>
+            <p class="text-[11px] font-medium text-[#1A1715] truncate mt-0.5">${escapeHtml(label)}</p>
           </button>`;
       }
       return `
         <button type="button" onclick="openBookingModal('${dateStr}', '${slot}')"
-          class="p-2 rounded-xl bg-slate-50 border border-slate-200/80 text-left hover:bg-emerald-50 hover:border-emerald-200 transition active:scale-95">
-          <div class="flex items-center justify-between">
-            <span class="font-mono font-bold text-slate-700">${slot}</span>
-            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          </div>
-          <p class="text-[10px] text-emerald-700 font-medium mt-0.5">Free Slot</p>
+          class="min-h-[54px] p-2.5 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-left hover:bg-[#F4EFEA] transition">
+          <span class="font-mono font-semibold text-[#1A1715] tabular-nums block">${slot}</span>
+          <p class="text-[11px] text-emerald-700 font-medium mt-0.5">Open</p>
         </button>`;
     })
     .join('');
@@ -1873,24 +1905,23 @@ async function loadServices() {
 function renderServices(list) {
   const container = document.getElementById('servicesList');
   if (!Array.isArray(list) || list.length === 0) {
-    container.innerHTML = '<p class="text-xs text-slate-400 p-4 text-center col-span-full">No services in menu yet. Tap Add Service to create one.</p>';
+    container.innerHTML = '<div class="col-span-full surface-card p-8 rounded-2xl text-center text-xs text-[#6B645E]">No services in menu yet. Tap Add Service to create one.</div>';
     return;
   }
   container.innerHTML = list
     .map(
       (s) => `
-      <div class="bg-white p-3.5 rounded-2xl border border-rose-100 shadow-sm flex items-center justify-between min-w-0">
-        <div class="min-w-0 flex-1 mr-2">
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md">${escapeHtml(s.category)}</span>
-          <h4 class="font-bold text-slate-900 text-sm mt-1 truncate">${escapeHtml(s.name)}</h4>
-          <p class="text-xs text-slate-400 mt-0.5"><i class="fa-regular fa-clock text-[10px] mr-1"></i>${Number(s.duration_minutes || 30)} mins</p>
+      <div class="surface-card p-4 rounded-2xl flex items-center justify-between gap-3 min-w-0">
+        <div class="min-w-0 flex-1">
+          <p class="text-xs text-[#6B645E]">${escapeHtml(s.category)} <span aria-hidden="true">·</span> ${Number(s.duration_minutes || 30)} mins</p>
+          <h4 class="font-semibold text-[#1A1715] text-sm mt-0.5 truncate">${escapeHtml(s.name)}</h4>
         </div>
-        <div class="text-right flex items-center gap-1.5 shrink-0">
-          <span class="text-sm font-bold text-slate-900 mr-1">₹${Number(s.price || 0).toLocaleString('en-IN')}</span>
-          <button type="button" onclick="openEditServiceModal(${s.id})" class="text-slate-400 hover:text-rose-600 p-1.5 transition" title="Edit service">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="text-sm font-bold font-mono tabular-nums text-[#1A1715] mr-1.5">₹${Number(s.price || 0).toLocaleString('en-IN')}</span>
+          <button type="button" onclick="openEditServiceModal(${s.id})" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E] hover:text-[#1A1715] flex items-center justify-center transition" title="Edit service" aria-label="Edit service">
             <i class="fa-solid fa-pen text-xs"></i>
           </button>
-          <button type="button" onclick="deleteService(${s.id})" class="text-slate-300 hover:text-rose-500 p-1.5 transition" title="Remove service">
+          <button type="button" onclick="deleteService(${s.id})" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E] hover:text-[#9F1239] flex items-center justify-center transition" title="Remove service" aria-label="Remove service">
             <i class="fa-solid fa-trash-can text-xs"></i>
           </button>
         </div>
@@ -2082,8 +2113,8 @@ function setBookingMode(mode) {
   const nameLabel = document.getElementById('bCustomerNameLabel');
 
   if (mode === 'bridal') {
-    bridalBtn.className = 'flex-1 py-2 rounded-xl text-center transition bg-white text-rose-700 shadow-sm';
-    singleBtn.className = 'flex-1 py-2 rounded-xl text-center transition text-slate-600 hover:text-rose-700';
+    bridalBtn.className = 'min-h-[38px] rounded-lg text-center transition bg-white text-[#1A1715] shadow-sm whitespace-nowrap';
+    singleBtn.className = 'min-h-[38px] rounded-lg text-center transition text-[#6B645E] hover:text-[#1A1715] whitespace-nowrap';
     singleBox.classList.add('hidden');
     bridalBox.classList.remove('hidden');
     nameLabel.textContent = 'Bride / Customer Name *';
@@ -2099,15 +2130,15 @@ function setBookingMode(mode) {
     renderBridalSelectedCholis();
     updateBridalBillBreakdown();
   } else {
-    singleBtn.className = 'flex-1 py-2 rounded-xl text-center transition bg-white text-rose-700 shadow-sm';
-    bridalBtn.className = 'flex-1 py-2 rounded-xl text-center transition text-slate-600 hover:text-rose-700';
+    singleBtn.className = 'min-h-[38px] rounded-lg text-center transition bg-white text-[#1A1715] shadow-sm whitespace-nowrap';
+    bridalBtn.className = 'min-h-[38px] rounded-lg text-center transition text-[#6B645E] hover:text-[#1A1715] whitespace-nowrap';
     singleBox.classList.remove('hidden');
     bridalBox.classList.add('hidden');
     document.getElementById('bridalBillBreakdown')?.classList.add('hidden');
     nameLabel.textContent = 'Customer Name *';
     document.getElementById('bDate').required = true;
     document.getElementById('bTime').required = true;
-    calculateBookingTotal(); // Fixed bug (was calcTotal)
+    calculateBookingTotal();
   }
 }
 
@@ -2679,7 +2710,7 @@ function openBookingModal(prefilledDate, prefilledTime) {
   document.getElementById('returningCustomerBadge').classList.add('hidden');
   document.getElementById('bookingConflictWarning')?.classList.add('hidden');
 
-  document.getElementById('bookingModalTitle').innerHTML = '<i class="fa-solid fa-sparkles text-rose-600 mr-1.5"></i> New Appointment / Order';
+  document.getElementById('bookingModalTitle').textContent = 'New Appointment / Order';
   document.getElementById('saveBookingSubmitBtn').textContent = 'Confirm & Save';
   document.getElementById('bPaymentTypeCol').classList.remove('hidden');
   document.getElementById('bEditPaymentHint').classList.add('hidden');
@@ -2729,7 +2760,7 @@ function openEditBookingModal(apptId) {
   if (autoRentEl) autoRentEl.checked = true;
   loadCholiOptions();
 
-  document.getElementById('bookingModalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square text-rose-600 mr-1.5"></i> Edit Appointment / Order';
+  document.getElementById('bookingModalTitle').textContent = 'Edit Appointment / Order';
   document.getElementById('saveBookingSubmitBtn').textContent = 'Save Changes';
   document.getElementById('bPaymentTypeCol').classList.add('hidden');
   document.getElementById('advanceFieldsBox').classList.add('hidden');
@@ -3030,9 +3061,9 @@ function setCholiCategoryFilter(cat) {
   currentCholiPage = 1;
   document.querySelectorAll('.choli-filter-btn').forEach((btn) => {
     if (btn.dataset.cat === cat) {
-      btn.className = 'choli-filter-btn px-3 py-1.5 rounded-xl font-bold bg-rose-600 text-white whitespace-nowrap shadow-sm transition';
+      btn.className = 'choli-filter-btn min-h-[34px] px-3.5 rounded-lg font-semibold bg-white text-[#1A1715] shadow-sm whitespace-nowrap transition';
     } else {
-      btn.className = 'choli-filter-btn px-3 py-1.5 rounded-xl font-semibold bg-white border border-rose-100 text-slate-600 hover:text-rose-700 whitespace-nowrap transition';
+      btn.className = 'choli-filter-btn min-h-[34px] px-3.5 rounded-lg font-medium text-[#6B645E] hover:text-[#1A1715] whitespace-nowrap transition';
     }
   });
   loadCholis();
@@ -3072,12 +3103,12 @@ function renderCholisList(list, total, page, totalPages) {
   if (!list || list.length === 0) {
     if (pagEl) pagEl.classList.add('hidden');
     container.innerHTML = `
-      <div class="col-span-full py-12 text-center text-slate-400 space-y-2">
-        <div class="w-12 h-12 mx-auto rounded-full bg-rose-50 text-rose-500 flex items-center justify-center text-xl">
-          <i class="fa-solid fa-person-dress"></i>
-        </div>
-        <p class="text-xs font-semibold">No cholis found in this view.</p>
-        <button onclick="openCholiModal()" class="text-xs text-rose-600 font-bold underline">+ Add Choli Photo</button>
+      <div class="col-span-full surface-card p-10 rounded-2xl text-center space-y-2.5">
+        <p class="text-sm font-semibold text-[#1A1715]">No cholis found in this view</p>
+        <p class="text-xs text-[#6B645E]">Add bridal or party outfits to track rentals and reserved wedding dates.</p>
+        <button type="button" onclick="openCholiModal()" class="min-h-[40px] px-4 rounded-xl atelier-btn text-xs font-semibold">
+          + Add Choli
+        </button>
       </div>`;
     return;
   }
@@ -3101,91 +3132,93 @@ function renderCholisList(list, total, page, totalPages) {
         `Hello! Check out "${item.name}" from ${parlourTitle}.\nCategory: ${item.category}\nRent: ₹${rentPrice.toLocaleString('en-IN')}${salePrice > 0 ? '\nDeposit: ₹' + salePrice.toLocaleString('en-IN') : ''}\nStatus: ${isAvail ? (hasUpcoming ? 'Available (Some dates reserved)' : 'Available Now') : 'Currently Rented'}`
       );
 
-      return `
-      <div class="bg-white rounded-2xl border ${isOverdue ? 'border-rose-400 ring-1 ring-rose-300' : 'border-rose-100'} shadow-sm overflow-hidden flex flex-col justify-between group transition hover:shadow-md">
-        <div class="relative bg-slate-100 h-44 sm:h-52 w-full overflow-hidden ${photoSrc ? 'cursor-pointer' : ''}" ${photoSrc ? `onclick="openCholiLightbox(${item.id})"` : ''}>
-          ${photoSrc ? `
-            <img src="${photoSrc}" alt="${safeName}" class="w-full h-full object-cover object-top group-hover:scale-105 transition duration-300">
-            <span class="absolute bottom-2 right-2 bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
-              <i class="fa-solid fa-expand text-[9px]"></i> View
-            </span>` : `
-            <div class="w-full h-full flex flex-col items-center justify-center text-slate-300 gap-1">
-              <i class="fa-solid fa-person-dress text-4xl text-rose-200"></i>
-              <span class="text-[10px] text-slate-400">No Photo</span>
-            </div>`}
-          <div class="absolute top-2 left-2 flex flex-col items-start gap-1">
-            <span class="${isAvail ? 'bg-emerald-600' : 'bg-rose-600'} text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm">
-              ${isAvail ? 'Available' : 'Rented'}
-            </span>
-            ${hasUpcoming ? `
-            <span class="bg-indigo-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm flex items-center gap-1">
-              <i class="fa-regular fa-calendar-check text-[8px]"></i> ${upcomingBookings.length} Reserved
-            </span>` : ''}
-          </div>
-          <span class="absolute top-2 right-2 bg-white/90 backdrop-blur-sm text-slate-800 text-[9px] font-bold px-2 py-0.5 rounded-md shadow-sm border border-slate-100">
-            ${escapeHtml(item.category || 'Bridal')}
-          </span>
-        </div>
+      const metaLine = [
+        escapeHtml(item.category || 'Bridal'),
+        isAvail
+          ? '<span class="text-emerald-700 font-semibold">Available</span>'
+          : `<span class="text-[#9F1239] font-semibold">${isOverdue ? 'Overdue' : 'Rented'}</span>`,
+        hasUpcoming ? `<span class="text-indigo-700 font-semibold">${upcomingBookings.length} Reserved</span>` : '',
+      ].filter(Boolean).join(' <span aria-hidden="true" class="text-[#C8BFB6]">·</span> ');
 
-        <div class="p-3 flex-1 flex flex-col justify-between space-y-2">
-          <div>
-            <h4 class="font-bold text-slate-900 text-xs sm:text-sm leading-snug line-clamp-2" title="${safeName}">${safeName}</h4>
-            ${safeNotes ? `<p class="text-[10px] text-slate-500 line-clamp-1 mt-0.5">${safeNotes}</p>` : ''}
+      return `
+      <article class="surface-card rounded-2xl ${isOverdue ? 'border-[#9F1239]' : ''} overflow-hidden flex flex-col justify-between group">
+        <div>
+          <div class="relative bg-[#F4EFEA] aspect-[4/3] w-full overflow-hidden ${photoSrc ? 'cursor-pointer' : ''}" ${photoSrc ? `onclick="openCholiLightbox(${item.id})"` : ''}>
+            ${photoSrc ? `
+              <img src="${photoSrc}" alt="${safeName}" referrerPolicy="no-referrer" class="w-full h-full object-cover object-top group-hover:scale-[1.03] transition duration-300">
+              <div class="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/55 to-transparent pointer-events-none"></div>
+              <span class="absolute bottom-2.5 right-3 text-white text-[11px] font-medium flex items-center gap-1">
+                <i class="fa-solid fa-expand text-[10px]"></i> Preview
+              </span>` : `
+              <div class="w-full h-full flex flex-col items-center justify-center text-[#9A928B] gap-1.5">
+                <i class="fa-solid fa-person-dress text-3xl text-[#D6CEC5]"></i>
+                <span class="text-[11px]">No photo uploaded</span>
+              </div>`}
+          </div>
+
+          <div class="p-4 space-y-2.5">
+            <div>
+              <p class="text-xs text-[#6B645E]">${metaLine}</p>
+              <h4 class="font-semibold text-[#1A1715] text-sm leading-snug mt-1 line-clamp-2" title="${safeName}">${safeName}</h4>
+              ${safeNotes ? `<p class="text-xs text-[#6B645E] line-clamp-1 mt-0.5">${safeNotes}</p>` : ''}
+            </div>
+
             ${!isAvail && (item.rented_to || item.return_date) ? `
-            <div class="mt-1.5 p-1.5 rounded-lg text-[10px] ${isOverdue ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">
-              ${item.rented_to ? `<p class="font-bold truncate"><i class="fa-solid fa-user mr-1"></i>${escapeHtml(item.rented_to)}</p>` : ''}
-              ${item.return_date ? `<p class="font-semibold">${isOverdue ? 'Overdue: ' : 'Return: '}${escapeHtml(item.return_date)}</p>` : ''}
+            <div class="p-2.5 rounded-xl text-xs ${isOverdue ? 'bg-rose-50 text-[#9F1239] border border-rose-200' : 'bg-amber-50 text-amber-900 border border-amber-200'}">
+              ${item.rented_to ? `<p class="font-semibold truncate">${escapeHtml(item.rented_to)}</p>` : ''}
+              ${item.return_date ? `<p class="font-mono tabular-nums text-[11px] mt-0.5">${isOverdue ? 'Overdue' : 'Return'} ${escapeHtml(item.return_date)}</p>` : ''}
             </div>` : ''}
+
             ${hasUpcoming ? `
-            <div class="mt-1.5 p-1.5 rounded-lg bg-indigo-50/80 border border-indigo-200/80 text-[10px] space-y-1">
-              <p class="font-extrabold text-indigo-800 uppercase tracking-wider text-[9px] flex items-center gap-1">
-                <i class="fa-regular fa-calendar text-[9px]"></i> Upcoming Dates
-              </p>
+            <div class="p-2.5 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-xs space-y-1.5">
+              <p class="font-semibold text-indigo-800 text-[11px]">Upcoming Reserved Dates</p>
               ${upcomingBookings
                 .slice(0, 3)
                 .map(
                   (ub) => `
-                <button type="button" onclick="openBillModal(${ub.appointment_id})" class="w-full text-left flex items-center justify-between gap-1 bg-white/90 hover:bg-white px-1.5 py-0.5 rounded border border-indigo-100 text-slate-700 transition">
-                  <span class="font-bold text-indigo-700 shrink-0">${escapeHtml(formatShortDateRange(ub.start_date, ub.end_date))}</span>
-                  <span class="truncate text-slate-600 font-medium">${escapeHtml(ub.customer_name)}</span>
+                <button type="button" onclick="openBillModal(${ub.appointment_id})" class="w-full min-h-[32px] text-left flex items-center justify-between gap-2 bg-white hover:bg-[#FDF2F4] px-2.5 py-1 rounded-lg border border-[#EFEAE4] transition">
+                  <span class="font-mono tabular-nums font-semibold text-indigo-700 text-[11px] shrink-0">${escapeHtml(formatShortDateRange(ub.start_date, ub.end_date))}</span>
+                  <span class="truncate text-[#1A1715] text-[11px]">${escapeHtml(ub.customer_name)}</span>
                 </button>`
                 )
                 .join('')}
-              ${upcomingBookings.length > 3 ? `<p class="text-[9px] text-indigo-600 font-bold text-center">+${upcomingBookings.length - 3} more bookings</p>` : ''}
+              ${upcomingBookings.length > 3 ? `<p class="text-[11px] text-[#6B645E] text-center">+${upcomingBookings.length - 3} more bookings</p>` : ''}
             </div>` : ''}
           </div>
+        </div>
 
-          <div class="flex items-baseline justify-between pt-1 border-t border-slate-100">
+        <div class="px-4 pb-4 pt-2 border-t border-[#EFEAE4] space-y-2.5">
+          <div class="flex items-baseline justify-between tabular-nums">
             <div>
-              <span class="text-[10px] text-slate-500">Rent</span>
-              <p class="font-extrabold text-rose-700 text-xs sm:text-sm leading-none">₹${rentPrice.toLocaleString('en-IN')}</p>
+              <span class="text-[11px] text-[#6B645E]">Rent</span>
+              <p class="font-bold font-mono text-[#1A1715] text-base leading-tight">₹${rentPrice.toLocaleString('en-IN')}</p>
             </div>
             ${salePrice > 0 ? `
             <div class="text-right">
-              <span class="text-[10px] text-slate-400">Deposit</span>
-              <p class="font-semibold text-slate-600 text-[11px] leading-none">₹${salePrice.toLocaleString('en-IN')}</p>
+              <span class="text-[11px] text-[#6B645E]">Deposit</span>
+              <p class="font-medium font-mono text-[#6B645E] text-xs leading-tight">₹${salePrice.toLocaleString('en-IN')}</p>
             </div>` : ''}
           </div>
 
-          <div class="grid grid-cols-4 gap-1 pt-1 border-t border-slate-100 text-xs">
+          <div class="grid grid-cols-4 gap-1.5 text-xs">
             <button type="button" onclick="${isAvail ? `openRentCholiModal(${item.id})` : `returnCholi(${item.id})`}"
-              class="col-span-2 py-1.5 rounded-lg ${isAvail ? 'bg-amber-50 text-amber-700 hover:bg-amber-100' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'} font-bold text-[10px] flex items-center justify-center transition active:scale-95">
-              <i class="fa-solid ${isAvail ? 'fa-handshake' : 'fa-rotate-left'} mr-1"></i> ${isAvail ? 'Rent' : 'Return'}
+              class="col-span-2 min-h-[40px] rounded-xl ${isAvail ? 'bg-[#FDF2F4] border border-[#F9C9D3] text-[#9F1239] hover:bg-[#FCE4E8]' : 'bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100'} font-semibold flex items-center justify-center gap-1.5 transition whitespace-nowrap">
+              <i class="fa-solid ${isAvail ? 'fa-handshake' : 'fa-rotate-left'} text-[11px]"></i> ${isAvail ? 'Rent' : 'Return'}
             </button>
             <button type="button" onclick="openEditCholiModal(${item.id})"
-              class="py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700 font-bold text-[10px] flex items-center justify-center transition active:scale-95" title="Edit Choli">
-              <i class="fa-solid fa-pen text-[10px]"></i>
+              class="min-h-[40px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#1A1715] hover:bg-[#F4EFEA] flex items-center justify-center transition" title="Edit Choli" aria-label="Edit Choli">
+              <i class="fa-solid fa-pen text-[11px]"></i>
             </button>
             <a href="https://wa.me/?text=${waMsg}" target="_blank" rel="noopener"
-              class="py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-[10px] flex items-center justify-center transition active:scale-95" title="Share on WhatsApp">
-              <i class="fa-brands fa-whatsapp text-xs"></i>
+              class="min-h-[40px] rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 flex items-center justify-center transition" title="Share on WhatsApp" aria-label="Share on WhatsApp">
+              <i class="fa-brands fa-whatsapp text-sm"></i>
             </a>
           </div>
-          <button type="button" onclick="deleteCholi(${item.id})" class="w-full py-1 rounded-lg text-[10px] text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition font-semibold">
-            <i class="fa-solid fa-trash-can mr-1"></i> Delete
+          <button type="button" onclick="deleteCholi(${item.id})" class="w-full py-1 text-[11px] text-[#6B645E] hover:text-[#9F1239] transition font-medium">
+            Remove Item
           </button>
         </div>
-      </div>`;
+      </article>`;
     })
     .join('');
 
@@ -3195,12 +3228,12 @@ function renderCholisList(list, total, page, totalPages) {
     } else {
       pagEl.classList.remove('hidden');
       pagEl.innerHTML = `
-        <div class="bg-white p-3 rounded-2xl border border-rose-100/90 shadow-sm flex items-center justify-between text-xs">
-          <span class="text-slate-500 text-[11px]">Total <strong>${total}</strong> items</span>
-          <div class="flex items-center gap-1.5">
-            <button onclick="changeCholiPage(${page - 1})" ${page <= 1 ? 'disabled class="opacity-40 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 font-semibold"' : 'class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-rose-50 font-semibold"'}>Prev</button>
-            <span class="px-2.5 py-1 rounded-xl bg-rose-50 text-rose-700 font-bold">${page} / ${totalPages}</span>
-            <button onclick="changeCholiPage(${page + 1})" ${page >= totalPages ? 'disabled class="opacity-40 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-400 font-semibold"' : 'class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-rose-50 font-semibold"'}>Next</button>
+        <div class="surface-card px-4 py-3 rounded-2xl flex items-center justify-between text-xs tabular-nums">
+          <span class="text-[#6B645E]">Total <strong class="text-[#1A1715]">${total}</strong> items</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="changeCholiPage(${page - 1})" ${page <= 1 ? 'disabled class="opacity-40 min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E]"' : 'class="min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#1A1715] hover:bg-[#F4EFEA] font-semibold"'}>Prev</button>
+            <span class="px-2 font-mono font-semibold text-[#1A1715]">${page} / ${totalPages}</span>
+            <button type="button" onclick="changeCholiPage(${page + 1})" ${page >= totalPages ? 'disabled class="opacity-40 min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E]"' : 'class="min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#1A1715] hover:bg-[#F4EFEA] font-semibold"'}>Next</button>
           </div>
         </div>`;
     }
@@ -3211,7 +3244,7 @@ function openCholiModal() {
   editingCholiId = null;
   document.getElementById('choliForm').reset();
   removeCholiPhoto();
-  document.getElementById('choliModalTitle').innerHTML = '<i class="fa-solid fa-person-dress text-rose-600 mr-1.5"></i> Add Choli / Wardrobe Item';
+  document.getElementById('choliModalTitle').textContent = 'Add Choli / Wardrobe Item';
   document.getElementById('saveCholiSubmitBtn').textContent = 'Save Choli';
   document.getElementById('choliModal').classList.remove('hidden');
 }
@@ -3237,7 +3270,7 @@ function openEditCholiModal(id) {
     removeCholiPhoto();
   }
 
-  document.getElementById('choliModalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square text-rose-600 mr-1.5"></i> Edit Choli Item';
+  document.getElementById('choliModalTitle').textContent = 'Edit Choli Item';
   document.getElementById('saveCholiSubmitBtn').textContent = 'Save Changes';
   document.getElementById('choliModal').classList.remove('hidden');
 }
@@ -3475,6 +3508,8 @@ async function loadSettings() {
       document.getElementById('settingsPhone').value = data.parlourPhone || '';
       document.getElementById('headerParlourName').textContent = data.parlourName;
       document.getElementById('lockParlourTitle').textContent = data.parlourName;
+      const sideTitle = document.getElementById('sidebarParlourName');
+      if (sideTitle) sideTitle.textContent = data.parlourName;
     }
     const pinSec = document.getElementById('settingsPinSection');
     if (pinSec) pinSec.classList.toggle('hidden', Boolean(data.envManagedPin));
@@ -3549,8 +3584,8 @@ function setReportType(type) {
     if (btn) {
       btn.className =
         t === type
-          ? 'py-2.5 px-3 rounded-xl border border-rose-200 transition text-center bg-rose-600 text-white shadow-sm font-semibold'
-          : 'py-2.5 px-3 rounded-xl border border-slate-200 transition text-center bg-slate-50 text-slate-700 hover:bg-rose-50 font-semibold';
+          ? 'min-h-[38px] px-3 rounded-lg transition text-center bg-white text-[#1A1715] shadow-sm font-semibold whitespace-nowrap'
+          : 'min-h-[38px] px-3 rounded-lg transition text-center text-[#6B645E] hover:text-[#1A1715] font-medium whitespace-nowrap';
     }
   });
   document.getElementById('repInput-weekly').classList.toggle('hidden', type !== 'weekly');
@@ -3587,9 +3622,9 @@ async function loadReportData() {
 
 function renderReportPreview(data) {
   const s = data.summary || {};
-  document.getElementById('repPreviewPeriod').textContent = `${reportType.toUpperCase()} REPORT: ${data.startDate} to ${data.endDate}`;
+  document.getElementById('repPreviewPeriod').textContent = `${data.startDate} to ${data.endDate}`;
   document.getElementById('repTotalOrders').textContent = s.total_orders || 0;
-  document.getElementById('repCancelledNote').textContent = `${s.cancelled_count || 0} cancelled (excluded)`;
+  document.getElementById('repCancelledNote').textContent = `${s.cancelled_count || 0} cancelled`;
   document.getElementById('repTotalExpected').textContent = '₹' + Number(s.total_expected || 0).toLocaleString('en-IN');
   document.getElementById('repTotalCollected').textContent = '₹' + Number(s.total_collected || 0).toLocaleString('en-IN');
   document.getElementById('repTotalPending').textContent = '₹' + Number(s.total_pending || 0).toLocaleString('en-IN');
@@ -3603,13 +3638,12 @@ function renderReportPreview(data) {
   const repExpCnt = document.getElementById('repExpenseCountNote');
   const repNetEl = document.getElementById('repNetProfit');
   if (repExpEl) repExpEl.textContent = '₹' + totalExp.toLocaleString('en-IN');
-  if (repExpCnt) repExpCnt.textContent = `${(data.expenses || []).length} expense entries`;
+  if (repExpCnt) repExpCnt.textContent = `${(data.expenses || []).length} entries`;
   if (repNetEl) {
     repNetEl.textContent = (netProfit < 0 ? '-₹' : '₹') + Math.abs(netProfit).toLocaleString('en-IN');
-    repNetEl.className = netProfit < 0 ? 'text-2xl font-bold text-rose-600 mt-1' : 'text-2xl font-bold text-emerald-700 mt-1';
+    repNetEl.className = netProfit < 0 ? 'text-xl font-bold text-[#9F1239] tabular-nums mt-1.5' : 'text-xl font-bold text-emerald-700 tabular-nums mt-1.5';
   }
 
-  // Staff performance breakdown
   const staffSec = document.getElementById('repStaffSection');
   const staffListEl = document.getElementById('repStaffSummaryList');
   const activeStaff = (data.staffSummary || []).filter((st) => st.orders_count > 0);
@@ -3621,14 +3655,14 @@ function renderReportPreview(data) {
       staffListEl.innerHTML = activeStaff
         .map(
           (st) => `
-          <div class="p-3.5 flex items-center justify-between gap-2">
-            <div>
-              <p class="font-bold text-slate-900">${escapeHtml(st.name)} <span class="text-[10px] font-semibold text-slate-500">(${escapeHtml(st.role || 'Staff')})</span></p>
-              <p class="text-[11px] text-slate-500">${st.orders_count} order(s) • Sales ₹${Number(st.revenue_generated || 0).toLocaleString('en-IN')}</p>
+          <div class="px-5 py-3.5 flex items-center justify-between gap-3 tabular-nums">
+            <div class="min-w-0">
+              <p class="font-semibold text-[#1A1715]">${escapeHtml(st.name)} <span class="font-normal text-[#6B645E]">· ${escapeHtml(st.role || 'Staff')}</span></p>
+              <p class="text-xs text-[#6B645E] mt-0.5">${st.orders_count} order(s) · Sales ₹${Number(st.revenue_generated || 0).toLocaleString('en-IN')}</p>
             </div>
-            <div class="text-right">
-              <p class="text-[10px] uppercase font-bold text-slate-400">Commission (${st.commission_rate}%)</p>
-              <p class="font-extrabold text-rose-700">₹${Number(st.commission_earned || 0).toLocaleString('en-IN')}</p>
+            <div class="text-right shrink-0">
+              <p class="text-[11px] text-[#6B645E]">Commission (${st.commission_rate}%)</p>
+              <p class="font-bold font-mono text-[#9F1239]">₹${Number(st.commission_earned || 0).toLocaleString('en-IN')}</p>
             </div>
           </div>`
         )
@@ -3638,7 +3672,7 @@ function renderReportPreview(data) {
 
   const tbody = document.getElementById('repTableBody');
   if (!data.appointments || data.appointments.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="9" class="py-8 text-center text-xs text-slate-400">No appointments recorded for this period.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="py-10 text-center text-xs text-[#6B645E]">No appointments recorded for this period.</td></tr>';
     return;
   }
 
@@ -3649,19 +3683,19 @@ function renderReportPreview(data) {
       const due = a.due_amount !== undefined ? Number(a.due_amount) : Math.max(0, total - paid);
       const srvText = a.services_list || a.notes || 'General Treatment';
       return `
-      <tr class="hover:bg-rose-50/30 border-b border-slate-100 transition ${a.status === 'cancelled' ? 'opacity-50 line-through' : ''}">
-        <td class="py-2.5 px-3 font-mono text-slate-400 text-xs">${i + 1}</td>
-        <td class="py-2.5 px-3 whitespace-nowrap text-xs font-semibold text-slate-700">${escapeHtml(a.appointment_date)} <span class="text-slate-400 font-normal">at ${escapeHtml(a.appointment_time)}</span></td>
-        <td class="py-2.5 px-3 text-xs font-bold text-slate-900">${escapeHtml(a.customer_name)}</td>
-        <td class="py-2.5 px-3 text-xs text-slate-500 font-mono">${escapeHtml(a.customer_phone)}</td>
-        <td class="py-2.5 px-3 text-xs text-slate-600 max-w-[220px]">
-          <div class="truncate" title="${escapeAttr(srvText)}">${escapeHtml(srvText)}</div>
-          ${a.staff_name ? `<span class="text-[10px] text-indigo-700 font-semibold"><i class="fa-solid fa-user-check mr-0.5"></i>${escapeHtml(a.staff_name)}</span>` : ''}
+      <tr class="hover:bg-[#FAF8F6] transition ${a.status === 'cancelled' ? 'opacity-50 line-through' : ''}">
+        <td class="py-3 px-4 font-mono text-[#9A928B]">${i + 1}</td>
+        <td class="py-3 px-4 whitespace-nowrap font-mono text-[#1A1715]">${escapeHtml(a.appointment_date)} <span class="text-[#6B645E]">${escapeHtml(a.appointment_time)}</span></td>
+        <td class="py-3 px-4 font-semibold text-[#1A1715]">${escapeHtml(a.customer_name)}</td>
+        <td class="py-3 px-4 text-[#6B645E] font-mono">${escapeHtml(a.customer_phone)}</td>
+        <td class="py-3 px-4 text-[#6B645E] max-w-[240px]">
+          <div class="truncate text-[#1A1715]" title="${escapeAttr(srvText)}">${escapeHtml(srvText)}</div>
+          ${a.staff_name ? `<div class="text-[11px] text-[#6B645E] mt-0.5">${escapeHtml(a.staff_name)}</div>` : ''}
         </td>
-        <td class="py-2.5 px-3 text-xs font-bold text-slate-900 text-right">₹${total.toLocaleString('en-IN')}</td>
-        <td class="py-2.5 px-3 text-xs font-bold text-emerald-700 text-right">₹${paid.toLocaleString('en-IN')}</td>
-        <td class="py-2.5 px-3 text-xs font-bold ${due > 0 ? 'text-amber-600' : 'text-slate-400'} text-right">₹${due.toLocaleString('en-IN')}</td>
-        <td class="py-2.5 px-3 text-center whitespace-nowrap">${renderStatusBadge(a.status)}</td>
+        <td class="py-3 px-4 font-mono font-semibold text-[#1A1715] text-right">₹${total.toLocaleString('en-IN')}</td>
+        <td class="py-3 px-4 font-mono font-semibold text-emerald-700 text-right">₹${paid.toLocaleString('en-IN')}</td>
+        <td class="py-3 px-4 font-mono font-semibold ${due > 0 ? 'text-amber-700' : 'text-[#9A928B]'} text-right">₹${due.toLocaleString('en-IN')}</td>
+        <td class="py-3 px-4 text-right whitespace-nowrap">${renderStatusBadge(a.status)}</td>
       </tr>`;
     })
     .join('');
@@ -3963,9 +3997,9 @@ function setReminderTab(tab) {
     const btn = document.getElementById('remTab-' + t);
     if (!btn) return;
     if (t === tab) {
-      btn.className = 'rem-tab-btn px-3 py-1.5 rounded-xl bg-rose-600 text-white whitespace-nowrap transition';
+      btn.className = 'rem-tab-btn flex-1 min-h-[36px] px-2.5 rounded-lg bg-white text-[#1A1715] shadow-sm whitespace-nowrap transition font-semibold';
     } else {
-      btn.className = 'rem-tab-btn px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-700 whitespace-nowrap transition';
+      btn.className = 'rem-tab-btn flex-1 min-h-[36px] px-2.5 rounded-lg text-[#6B645E] hover:text-[#1A1715] whitespace-nowrap transition font-medium';
     }
   });
   renderRemindersList();
@@ -3978,7 +4012,7 @@ function renderRemindersList() {
   if (activeReminderTab === 'tomorrow') {
     const list = remindersData.tomorrowAppointments || [];
     if (list.length === 0) {
-      container.innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">No appointments scheduled for tomorrow.</p>';
+      container.innerHTML = '<p class="text-xs text-[#6B645E] py-8 text-center">No appointments scheduled for tomorrow.</p>';
       return;
     }
     container.innerHTML = list
@@ -3990,13 +4024,13 @@ function renderRemindersList() {
           `Hello ${a.customer_name}! Friendly reminder from ${parlourTitle}: your appointment is tomorrow (${remindersData.tomorrow}) at ${timeStr}. Looking forward to seeing you!`
         );
         return `
-          <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+          <div class="py-3 flex items-center justify-between gap-3 text-xs">
             <div class="min-w-0 flex-1">
-              <p class="font-bold text-slate-900 truncate">${escapeHtml(a.customer_name)} <span class="font-mono text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded ml-1 text-[10px]">${escapeHtml(timeStr)}</span></p>
-              <p class="text-[11px] text-slate-500 truncate">${escapeHtml(a.services_list || 'Appointment')} • ${escapeHtml(a.customer_phone)}</p>
+              <p class="font-semibold text-[#1A1715] truncate">${escapeHtml(a.customer_name)} <span class="font-mono text-[#9F1239] ml-1.5 tabular-nums">${escapeHtml(timeStr)}</span></p>
+              <p class="text-xs text-[#6B645E] truncate mt-0.5">${escapeHtml(a.services_list || 'Appointment')} · <span class="font-mono">${escapeHtml(a.customer_phone)}</span></p>
             </div>
             <a href="https://wa.me/${waPhone}?text=${msg}" target="_blank" rel="noopener"
-              class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] flex items-center gap-1 shrink-0 active:scale-95 transition">
+              class="min-h-[38px] px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-xs flex items-center gap-1.5 shrink-0 transition whitespace-nowrap">
               <i class="fa-brands fa-whatsapp text-sm"></i> Remind
             </a>
           </div>`;
@@ -4008,7 +4042,7 @@ function renderRemindersList() {
   if (activeReminderTab === 'cholis') {
     const list = remindersData.dueCholis || [];
     if (list.length === 0) {
-      container.innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">All rented cholis are on time — no overdue returns!</p>';
+      container.innerHTML = '<p class="text-xs text-[#6B645E] py-8 text-center">All rented cholis are on schedule — no overdue returns.</p>';
       return;
     }
     const todayStr = getLocalTodayStr();
@@ -4020,18 +4054,18 @@ function renderRemindersList() {
           `Hello ${c.rented_to || ''}! Reminder from ${parlourTitle}: your rented outfit "${c.name}" was due for return on ${c.return_date}. Please arrange return at your convenience. Thank you!`
         );
         return `
-          <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+          <div class="py-3 flex items-center justify-between gap-2.5 text-xs">
             <div class="min-w-0 flex-1">
-              <p class="font-bold text-slate-900 truncate">${escapeHtml(c.name)} <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${isOverdue ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'} ml-1">${isOverdue ? 'Overdue' : 'Due Today'}</span></p>
-              <p class="text-[11px] text-slate-500 truncate">Rented to: <strong>${escapeHtml(c.rented_to || 'Client')}</strong> • Return: ${escapeHtml(c.return_date)}</p>
+              <p class="font-semibold text-[#1A1715] truncate">${escapeHtml(c.name)} <span class="${isOverdue ? 'text-[#9F1239]' : 'text-amber-700'} ml-1.5">${isOverdue ? 'Overdue' : 'Due Today'}</span></p>
+              <p class="text-xs text-[#6B645E] truncate mt-0.5">${escapeHtml(c.rented_to || 'Client')} · Return <span class="font-mono">${escapeHtml(c.return_date)}</span></p>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               ${waPhone ? `
               <a href="https://wa.me/${waPhone}?text=${msg}" target="_blank" rel="noopener"
-                class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] flex items-center gap-1 active:scale-95 transition">
-                <i class="fa-brands fa-whatsapp text-sm"></i> Remind
+                class="min-h-[38px] px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold flex items-center gap-1 transition whitespace-nowrap">
+                <i class="fa-brands fa-whatsapp text-sm"></i>
               </a>` : ''}
-              <button type="button" onclick="returnCholi(${c.id}).then(() => loadReminders())" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 font-bold text-[11px] active:scale-95 transition">
+              <button type="button" onclick="returnCholi(${c.id}).then(() => loadReminders())" class="min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] hover:bg-[#F4EFEA] text-[#1A1715] font-semibold transition whitespace-nowrap">
                 Returned
               </button>
             </div>
@@ -4041,10 +4075,9 @@ function renderRemindersList() {
     return;
   }
 
-  // Pending dues
   const dues = remindersData.pendingBalances || [];
   if (dues.length === 0) {
-    container.innerHTML = '<p class="text-xs text-slate-400 py-4 text-center">No pending balances! All active bookings are settled.</p>';
+    container.innerHTML = '<p class="text-xs text-[#6B645E] py-8 text-center">No pending balances — all active orders are settled.</p>';
     return;
   }
   container.innerHTML = dues
@@ -4055,16 +4088,16 @@ function renderRemindersList() {
         `Hello ${a.customer_name}! Gentle reminder from ${parlourTitle}: a remaining balance of ₹${due.toLocaleString('en-IN')} is pending for your booking on ${a.appointment_date}. Thank you!`
       );
       return `
-        <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+        <div class="py-3 flex items-center justify-between gap-2.5 text-xs tabular-nums">
           <div class="min-w-0 flex-1">
-            <p class="font-bold text-slate-900 truncate">${escapeHtml(a.customer_name)} <span class="text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded ml-1 text-[10px] font-bold">Due ₹${due.toLocaleString('en-IN')}</span></p>
-            <p class="text-[11px] text-slate-500 truncate">${escapeHtml(a.appointment_date)} • Paid ₹${Number(a.paid_amount || 0).toLocaleString('en-IN')} of ₹${Number(a.total_amount || 0).toLocaleString('en-IN')}</p>
+            <p class="font-semibold text-[#1A1715] truncate">${escapeHtml(a.customer_name)} <span class="text-amber-700 font-mono ml-1.5">Due ₹${due.toLocaleString('en-IN')}</span></p>
+            <p class="text-xs text-[#6B645E] truncate mt-0.5 font-mono">${escapeHtml(a.appointment_date)} · Paid ₹${Number(a.paid_amount || 0).toLocaleString('en-IN')} / ₹${Number(a.total_amount || 0).toLocaleString('en-IN')}</p>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" onclick="openPaymentModal(${a.id})" class="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-[11px] active:scale-95 transition">Pay</button>
+            <button type="button" onclick="openPaymentModal(${a.id})" class="min-h-[38px] px-3 rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] hover:bg-[#F4EFEA] text-[#1A1715] font-semibold transition whitespace-nowrap">Pay</button>
             <a href="https://wa.me/${waPhone}?text=${msg}" target="_blank" rel="noopener"
-              class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] flex items-center gap-1 active:scale-95 transition">
-              <i class="fa-brands fa-whatsapp text-sm"></i> Send
+              class="min-h-[38px] px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold flex items-center transition" aria-label="Send WhatsApp Reminder">
+              <i class="fa-brands fa-whatsapp text-sm"></i>
             </a>
           </div>
         </div>`;
@@ -4083,14 +4116,14 @@ function switchFinanceSubView(view) {
   const stView = document.getElementById('financeStaffView');
 
   if (view === 'staff') {
-    stBtn.className = 'py-2.5 px-3 rounded-xl transition bg-white text-rose-700 shadow-sm flex items-center justify-center gap-1.5 active:scale-95';
-    expBtn.className = 'py-2.5 px-3 rounded-xl transition text-slate-600 hover:text-rose-700 flex items-center justify-center gap-1.5 active:scale-95';
+    stBtn.className = 'flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg transition bg-white text-[#1A1715] shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap';
+    expBtn.className = 'flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg transition text-[#6B645E] hover:text-[#1A1715] flex items-center justify-center gap-1.5 whitespace-nowrap';
     expView.classList.add('hidden');
     stView.classList.remove('hidden');
     loadStaff();
   } else {
-    expBtn.className = 'py-2.5 px-3 rounded-xl transition bg-white text-rose-700 shadow-sm flex items-center justify-center gap-1.5 active:scale-95';
-    stBtn.className = 'py-2.5 px-3 rounded-xl transition text-slate-600 hover:text-rose-700 flex items-center justify-center gap-1.5 active:scale-95';
+    expBtn.className = 'flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg transition bg-white text-[#1A1715] shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap';
+    stBtn.className = 'flex-1 sm:flex-initial min-h-[38px] px-4 rounded-lg transition text-[#6B645E] hover:text-[#1A1715] flex items-center justify-center gap-1.5 whitespace-nowrap';
     stView.classList.add('hidden');
     expView.classList.remove('hidden');
     loadExpenses();
@@ -4114,20 +4147,18 @@ async function loadExpenses() {
       catBox.innerHTML = entries
         .map(
           ([cat, amt]) => `
-          <span class="px-2.5 py-1 rounded-xl bg-white border border-rose-100 text-[11px] text-slate-700 font-semibold shadow-sm">
-            ${escapeHtml(cat)}: <strong class="text-rose-700">₹${Number(amt).toLocaleString('en-IN')}</strong>
-          </span>`
+          <span class="tabular-nums">${escapeHtml(cat)} <strong class="text-[#1A1715] font-mono">₹${Number(amt).toLocaleString('en-IN')}</strong></span>`
         )
-        .join('');
+        .join('<span aria-hidden="true" class="text-[#C8BFB6]">·</span>');
     }
 
     const container = document.getElementById('expensesList');
     if (!container) return;
     if (expensesCache.length === 0) {
       container.innerHTML = `
-        <div class="bg-white p-7 rounded-2xl border border-rose-100 shadow-sm text-center space-y-2">
-          <p class="text-xs font-semibold text-slate-500">No expenses logged for ${escapeHtml(month)}.</p>
-          <button type="button" onclick="openExpenseModal()" class="py-2 px-3.5 rounded-xl rose-gradient text-white text-xs font-semibold shadow-sm">+ Log First Expense</button>
+        <div class="p-10 text-center space-y-2.5">
+          <p class="text-sm font-medium text-[#1A1715]">No expenses logged for ${escapeHtml(month)}</p>
+          <button type="button" onclick="openExpenseModal()" class="min-h-[40px] px-4 rounded-xl atelier-btn text-xs font-semibold">+ Log First Expense</button>
         </div>`;
       return;
     }
@@ -4135,22 +4166,24 @@ async function loadExpenses() {
     container.innerHTML = expensesCache
       .map(
         (ex) => `
-        <div class="bg-white p-3.5 rounded-2xl border border-rose-100 shadow-sm flex items-center justify-between gap-3 text-xs">
+        <div class="p-4 flex items-center justify-between gap-3 text-xs hover:bg-[#FAF8F6] transition">
           <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-[10px] font-bold uppercase text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md">${escapeHtml(ex.category)}</span>
-              <span class="text-[10px] font-semibold uppercase text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">${escapeHtml(ex.payment_method)}</span>
-              <span class="text-[11px] text-slate-400 font-mono">${escapeHtml(ex.expense_date)}</span>
-            </div>
-            <h4 class="font-bold text-slate-900 text-sm mt-1 truncate">${escapeHtml(ex.title)}</h4>
-            ${ex.notes ? `<p class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHtml(ex.notes)}</p>` : ''}
+            <p class="text-xs text-[#6B645E]">
+              <span class="font-medium text-[#9F1239]">${escapeHtml(ex.category)}</span>
+              <span aria-hidden="true" class="mx-1 text-[#C8BFB6]">·</span>
+              <span class="uppercase">${escapeHtml(ex.payment_method)}</span>
+              <span aria-hidden="true" class="mx-1 text-[#C8BFB6]">·</span>
+              <span class="font-mono tabular-nums">${escapeHtml(ex.expense_date)}</span>
+            </p>
+            <h4 class="font-semibold text-[#1A1715] text-sm mt-0.5 truncate">${escapeHtml(ex.title)}</h4>
+            ${ex.notes ? `<p class="text-xs text-[#6B645E] truncate mt-0.5">${escapeHtml(ex.notes)}</p>` : ''}
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <span class="text-sm font-extrabold text-rose-700 mr-1">₹${Number(ex.amount || 0).toLocaleString('en-IN')}</span>
-            <button type="button" onclick="openEditExpenseModal(${ex.id})" class="text-slate-400 hover:text-rose-600 p-1.5 transition" title="Edit expense">
+            <span class="text-sm font-bold font-mono tabular-nums text-[#9F1239] mr-1.5">₹${Number(ex.amount || 0).toLocaleString('en-IN')}</span>
+            <button type="button" onclick="openEditExpenseModal(${ex.id})" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E] hover:text-[#1A1715] flex items-center justify-center transition" title="Edit expense" aria-label="Edit expense">
               <i class="fa-solid fa-pen text-xs"></i>
             </button>
-            <button type="button" onclick="deleteExpense(${ex.id})" class="text-slate-300 hover:text-rose-500 p-1.5 transition" title="Delete expense">
+            <button type="button" onclick="deleteExpense(${ex.id})" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E] hover:text-[#9F1239] flex items-center justify-center transition" title="Delete expense" aria-label="Delete expense">
               <i class="fa-solid fa-trash-can text-xs"></i>
             </button>
           </div>
@@ -4267,10 +4300,10 @@ function renderStaffList(list) {
 
   if (!list || list.length === 0) {
     container.innerHTML = `
-      <div class="col-span-full bg-white p-7 rounded-2xl border border-rose-100 shadow-sm text-center space-y-2">
-        <p class="text-xs font-semibold text-slate-500">No staff members added yet.</p>
-        <p class="text-[11px] text-slate-400">Add beauticians or stylists to assign bookings and auto-calculate monthly commissions.</p>
-        <button type="button" onclick="openStaffModal()" class="py-2 px-3.5 rounded-xl rose-gradient text-white text-xs font-semibold shadow-sm">+ Add Staff Member</button>
+      <div class="col-span-full surface-card p-10 rounded-2xl text-center space-y-2.5">
+        <p class="text-sm font-semibold text-[#1A1715]">No staff members added yet</p>
+        <p class="text-xs text-[#6B645E]">Add beauticians or stylists to assign bookings and auto-calculate monthly commissions.</p>
+        <button type="button" onclick="openStaffModal()" class="min-h-[40px] px-4 rounded-xl atelier-btn text-xs font-semibold">+ Add Staff Member</button>
       </div>`;
     return;
   }
@@ -4278,39 +4311,38 @@ function renderStaffList(list) {
   container.innerHTML = list
     .map(
       (st) => `
-      <div class="bg-white p-4 rounded-2xl border border-rose-100 shadow-sm space-y-3 text-xs">
+      <div class="surface-card p-5 rounded-2xl space-y-3.5 text-xs">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <span class="text-[10px] font-bold uppercase text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md">${escapeHtml(st.role || 'Beautician')}</span>
-            <h4 class="font-bold text-slate-900 text-sm mt-1 truncate">${escapeHtml(st.name)}</h4>
-            ${st.phone ? `<p class="text-[11px] text-slate-500 font-mono">${escapeHtml(st.phone)}</p>` : ''}
+            <p class="text-xs text-[#6B645E]">${escapeHtml(st.role || 'Beautician')}${st.phone ? ` · <span class="font-mono">${escapeHtml(st.phone)}</span>` : ''}</p>
+            <h4 class="font-semibold text-[#1A1715] text-base mt-0.5 truncate">${escapeHtml(st.name)}</h4>
           </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <button type="button" onclick="openEditStaffModal(${st.id})" class="text-slate-400 hover:text-rose-600 p-1.5 transition" title="Edit staff">
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="openEditStaffModal(${st.id})" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E] hover:text-[#1A1715] flex items-center justify-center transition" title="Edit staff" aria-label="Edit staff">
               <i class="fa-solid fa-pen text-xs"></i>
             </button>
-            <button type="button" onclick="deleteStaff(${st.id})" class="text-slate-300 hover:text-rose-500 p-1.5 transition" title="Remove staff">
+            <button type="button" onclick="deleteStaff(${st.id})" class="min-h-[38px] min-w-[38px] rounded-xl bg-[#FAF8F6] border border-[#E8E2DC] text-[#6B645E] hover:text-[#9F1239] flex items-center justify-center transition" title="Remove staff" aria-label="Remove staff">
               <i class="fa-solid fa-trash-can text-xs"></i>
             </button>
           </div>
         </div>
-        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
-          <div class="bg-slate-50 p-2 rounded-xl">
-            <p class="text-[10px] text-slate-400 font-semibold">Orders</p>
-            <p class="font-extrabold text-slate-900">${st.orders_count || 0}</p>
+        <div class="grid grid-cols-3 gap-2.5 pt-3 border-t border-[#EFEAE4] tabular-nums">
+          <div>
+            <p class="text-[11px] text-[#6B645E]">Orders</p>
+            <p class="text-base font-bold font-mono text-[#1A1715] mt-0.5">${st.orders_count || 0}</p>
           </div>
-          <div class="bg-rose-50 p-2 rounded-xl">
-            <p class="text-[10px] text-rose-700 font-semibold">Comm (${st.commission_rate || 0}%)</p>
-            <p class="font-extrabold text-rose-700">₹${Number(st.commission_earned || 0).toLocaleString('en-IN')}</p>
+          <div>
+            <p class="text-[11px] text-[#6B645E]">Comm (${st.commission_rate || 0}%)</p>
+            <p class="text-base font-bold font-mono text-[#9F1239] mt-0.5">₹${Number(st.commission_earned || 0).toLocaleString('en-IN')}</p>
           </div>
-          <div class="bg-emerald-50 p-2 rounded-xl">
-            <p class="text-[10px] text-emerald-700 font-semibold">Total Payout</p>
-            <p class="font-extrabold text-emerald-700">₹${Number(st.total_payout || 0).toLocaleString('en-IN')}</p>
+          <div>
+            <p class="text-[11px] text-[#6B645E]">Total Payout</p>
+            <p class="text-base font-bold font-mono text-emerald-700 mt-0.5">₹${Number(st.total_payout || 0).toLocaleString('en-IN')}</p>
           </div>
         </div>
-        <p class="text-[10px] text-slate-400 flex items-center justify-between">
-          <span>Sales Generated: <strong class="text-slate-700">₹${Number(st.revenue_generated || 0).toLocaleString('en-IN')}</strong></span>
-          <span>Base Salary: <strong class="text-slate-700">₹${Number(st.base_salary || 0).toLocaleString('en-IN')}</strong></span>
+        <p class="text-xs text-[#6B645E] flex items-center justify-between pt-2 border-t border-[#EFEAE4] tabular-nums">
+          <span>Sales <strong class="text-[#1A1715] font-mono">₹${Number(st.revenue_generated || 0).toLocaleString('en-IN')}</strong></span>
+          <span>Base Salary <strong class="text-[#1A1715] font-mono">₹${Number(st.base_salary || 0).toLocaleString('en-IN')}</strong></span>
         </p>
       </div>`
     )
